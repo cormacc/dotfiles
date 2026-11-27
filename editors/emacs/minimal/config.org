@@ -57,6 +57,7 @@ A literate, Evil-based Emacs configuration, small enough to read end to end.
   - [[#herdr-emacs-tabs][Herdr Emacs tabs]]
 - [[#file-format-support][File format support]]
   - [[#org][Org]]
+    - [[#org-tables][Tables]]
     - [[#diagrams-and-html-export][Diagrams and HTML export]]
   - [[#markdown][Markdown]]
     - [[#export][Export]]
@@ -1417,6 +1418,54 @@ Built-in org (9.8.x), never installed via Elpaca, so the tangle in =init.el= can
 (use-package toc-org
   :ensure t
   :hook (org-mode . toc-org-mode))
+#+end_src
+
+*** Tables
+:PROPERTIES:
+:CUSTOM_ID: org-tables
+:END:
+
+Tables must be readable without padding in the file, so alignment and wrapping occur only in the display. The buffer text does not change.
+
+- [[https://github.com/casouri/valign][valign]] (GNU ELPA) aligns columns with pixel-width =display= overlays on the whitespace in each cell. Thus a cell needs at least one space before its =|=: =| a | b |= aligns, =|a|b|= does not. It needs a graphical frame, and it skips tables larger than =valign-max-table-size=.
+- [[https://github.com/benthamite/org-table-wrap][org-table-wrap]] (GitHub only) replaces a table that is wider than the window with a word-wrapped box-drawing view. When point enters the table, the raw table shows for editing; when point leaves, the wrapped view comes back on an idle timer. It ignores tables that fit the window, so valign aligns those.
+- =org-table-automatic-realign= =nil= stops TAB and RET from padding the table text. =M-x org-table-align= still pads on request.
+
+org-table-wrap (at commit =a13daf6=) has two defects that the advice below corrects. Each re-process, for example after a window resize, examines the table through its own =invisible= overlay. Thus =org-table-wrap--find-tables= does not find a wrapped table and deletes its overlay, and =org-table-wrap--table-width= measures the hidden table as width 0 and unwraps it. Each resize toggled the wrapped view on or off. The advice hides the package's own invisibility from those two functions only. Also, the package registers =(org-table-wrap . t)=, which shows an ellipsis before each wrapped table; the plain symbol hides the text without an ellipsis.
+
+#+begin_src emacs-lisp
+(setq org-table-automatic-realign nil)
+
+(use-package valign
+  :ensure t
+  :hook (org-mode . valign-mode))
+
+(use-package org-table-wrap
+  :ensure (:host github :repo "benthamite/org-table-wrap")
+  :hook (org-mode . org-table-wrap-mode)
+  :config
+  (defun my/org-table-wrap--own-spec-p (elt)
+    (eq (or (car-safe elt) elt) 'org-table-wrap))
+
+  (defun my/org-table-wrap--see-raw-table (fn &rest args)
+    "Call FN with ARGS while the package's own overlays are visible."
+    (let ((buffer-invisibility-spec
+           (seq-remove #'my/org-table-wrap--own-spec-p
+                       buffer-invisibility-spec)))
+      (apply fn args)))
+
+  (defun my/org-table-wrap--no-ellipsis (&rest _)
+    (setq buffer-invisibility-spec
+          (cons 'org-table-wrap
+                (seq-remove #'my/org-table-wrap--own-spec-p
+                            buffer-invisibility-spec))))
+
+  (advice-add 'org-table-wrap--find-tables :around
+              #'my/org-table-wrap--see-raw-table)
+  (advice-add 'org-table-wrap--table-width :around
+              #'my/org-table-wrap--see-raw-table)
+  (advice-add 'org-table-wrap--apply-overlay :after
+              #'my/org-table-wrap--no-ellipsis))
 #+end_src
 
 *** Diagrams and HTML export
