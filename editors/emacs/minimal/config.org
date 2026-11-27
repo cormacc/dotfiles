@@ -54,6 +54,7 @@ A literate, Evil-based Emacs configuration, small enough to read end to end.
     - [[#definitions-inside-jars][Definitions inside jars]]
 - [[#llm][LLM]]
   - [[#eca][ECA]]
+  - [[#herdr-emacs-tabs][Herdr Emacs tabs]]
 - [[#file-format-support][File format support]]
   - [[#org][Org]]
     - [[#diagrams-and-html-export][Diagrams and HTML export]]
@@ -1370,6 +1371,17 @@ Go-to-definition into a dependency gets a URI inside the jar from clojure-lsp, e
     "a ," '("settings" . eca-settings)
     "a R" '("restart server" . eca-restart)
     "a q" '("stop server" . eca-stop))
+#+end_src
+
+** Herdr Emacs tabs
+
+The dotagents =emacs-tab= command opens a Herdr tab that runs =emacsclient -t= and evaluates one of these views: =herdr-tabs-magit= or =herdr-tabs-plan= (the selected task's change-record, else =TASKS.org=). See =~/dotfiles/agents/emacs/README.org=.  The frame evaluates =(require 'herdr-tabs)=, so only the load path is needed here.
+
+#+begin_src emacs-lisp
+  (use-package herdr-tabs
+    :ensure nil
+    :load-path "~/dotfiles/agents/emacs/herdr-tabs"
+    :commands (herdr-tabs-magit herdr-tabs-plan))
 #+end_src
 
 * File format support
