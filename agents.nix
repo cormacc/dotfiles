@@ -28,6 +28,8 @@ let
     "mods/system"
     "mods/org-tasks"
     "mods/orch-spaces"
+    "mods/emacs-magit"
+    "mods/emacs-plan"
     "layouts/herdr-orch.json"
   ];
   # Herdr desktop app key names differ by platform (`cmd-` on macOS), so
