@@ -27,10 +27,10 @@ let
     "mods/herdr-orch"
     "mods/system"
     "mods/org-tasks"
-    "mods/orch-spaces"
     "mods/emacs-magit"
     "mods/emacs-plan"
     "layouts/herdr-orch.json"
+    "AGENTS.local.md"
   ];
   # Herdr desktop app key names differ by platform (`cmd-` on macOS), so
   # each platform has its own tracked key table.
