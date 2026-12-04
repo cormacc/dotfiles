@@ -82,6 +82,12 @@ in
   # search API and chat UI ports separately.
   networking.firewall.allowedTCPPorts = [ lemonadePort vanePort ];
 
+  # herdr-core (installed by Home Manager) runs its core as a user unit, so
+  # remote herdr-app sessions keep their terminals after SSH logout. herdr-core
+  # enables linger itself on first use; declaring it keeps that true across
+  # reinstalls.
+  users.users.cormacc.linger = true;
+
   # SearXNG refuses to start with its default "ultrasecretkey". Keep the actual
   # generated key out of git/the store while making first activation automatic.
   system.activationScripts.searx-secret-key = ''
