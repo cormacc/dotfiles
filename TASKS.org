@@ -52,7 +52,7 @@ Or Vane, which wraps it: https://github.com/ItzCrazyKns/Vane
 :CUSTOM_ID: 4a40c9c8-9d47-4fe7-8dca-f2cac3537b76
 :CREATED: [2026-10-21 Wed 00:55]
 :STARTED: [2026-10-21 Wed 01:01]
-:HANDOFF: NAS switched and cleaned up. Remaining: plan task 5d8fa83f (switch xps15 and the MacBook), then delete laptop ~/.hermes and ~/Library/Application Support/Hermes; remove hermes/ from the dotagents repository (separate repo).
+:HANDOFF: NAS and xps15 done. Remaining: plan task 5d8fa83f (switch the MacBook), then delete ~/.hermes and ~/Library/Application Support/Hermes on the MacBook with owner approval. The dotagents repository has no hermes/ directory left (only a historical design log).
 :END:
 :LOGBOOK:
 - Created [2026-10-21 Wed 00:55]

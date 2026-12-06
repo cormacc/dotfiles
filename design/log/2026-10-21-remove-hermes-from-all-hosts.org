@@ -106,7 +106,7 @@ CLOSED: [2026-10-21 Wed 08:24]
 :END:
 Acceptance criteria: no hermes-agent container or image; /var/lib/hermes and ~cormacc/.hermes absent. Needs separate approval after the switch is verified. First record ls -ln /var/lib/hermes, du -sh /var/lib/hermes, docker ps -a and docker images for hermes, and readlink ~/.hermes. Ask whether to keep a tarball of /var/lib/hermes/.hermes (sessions, memories) before deletion.
 
-** TODO Switch xps15 and the MacBook
+** TODO Switch the MacBook
 :PROPERTIES:
 :CUSTOM_ID: 5d8fa83f-d395-45be-a1de-1be02ffafde8
 :CREATED: [2026-10-21 Wed 01:01]
@@ -114,7 +114,7 @@ Acceptance criteria: no hermes-agent container or image; /var/lib/hermes and ~co
 :LOGBOOK:
 - Created [2026-10-21 Wed 01:01]
 :END:
-Acceptance criteria: hermes-agent no longer on PATH on xps15 (home-manager); Hermes Desktop uninstalled on the MacBook after darwin-rebuild switch. Ordinary owner switches; no ordering constraint.
+Acceptance criteria: Hermes Desktop uninstalled on the MacBook after darwin-rebuild switch; then, with owner approval, delete =~/.hermes= (8.7 GB, with credentials) and =~/Library/Application Support/Hermes= there. The xps15 part is done (Validation, 2026-12-06).
 
 ** DONE Delete the abandoned remote branches
 CLOSED: [2026-10-21 Wed 08:21]
@@ -162,4 +162,5 @@ Tips, so that a commit can be recovered while GitHub still holds it. No content 
 - After the switch: =hermes-agent.service= not found; no failed units; Compose units active; the nine application containers still "Up 5 days". The =hermes-agent= container is stopped (Exited 1), not removed.
 - The same session then switched to the =nas/unifi-babashka= build for the homelab-agent collectors.
 - Clean-up on =nas= (2026-10-21, owner-approved): removed the stopped =hermes-agent= container, the =ubuntu:24.04= image, =/var/lib/hermes= (207 MB), the =~/.hermes= symlink, 19 retired =~/homelab-unifi-*.sh= scripts, 22 =~/.cache/hermes-*= build directories, and the handover workspace. The listing before deletion found nothing of design value: SOUL.md (already in Git history), weekly skill-curator reports, a 483-byte USER.md, bundled skills, and a Python runtime.
+- xps15, 2026-12-06: no =hermes= or =hermes-agent= on PATH (control: =git= found); 0 store paths named hermes in the system closure (=nixos-system-xps15-27.05.20261201.c555305=, 1,852 paths) or the home-manager generation (2,243 paths); no =~/.hermes=; no tracked dotfiles file outside =design/= and =TASKS*.org= mentions Hermes (control: =xps15= matches in =flake.nix= and =README.org=).
 - Clean-up on the laptop: removed four clean Hermes-era dotfiles worktrees and =~/homelab-unifi-diagnostic-v2.py=. =~/.hermes= (8.7 GB, with credentials) and =~/Library/Application Support/Hermes= remain until the MacBook switch removes Hermes Desktop.
