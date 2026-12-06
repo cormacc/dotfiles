@@ -62,3 +62,24 @@ Or Vane, which wraps it: https://github.com/ItzCrazyKns/Vane
 :END:
 #+IMPORT: [[plan:2026-10-21-remove-hermes-from-all-hosts.org]]
 The owner abandoned Hermes on 2026-10-21. Remove the hermes-agent flake input, overlay and NixOS module (nas, xps15), the services.hermes-agent block and /opt/homelab-agent mount in hosts/odroid-h4/homelab-agent.nix, the disabled Python UniFi unit, hermes-agent in dev/dev-linux.nix, the hermes-desktop cask, and Hermes mentions in docs. Keep hosts/odroid-h4/sudo-authorization.nix (global sudo ticket). The NAS switch unblocks the homelab-agent UniFi collector task. Record /var/lib/hermes and container state before deletion; deletion needs separate approval.
+
+** TODO Investigate thermal throttling on XPS15 :xps15:
+:PROPERTIES:
+:CUSTOM_ID: 11bd317a-f311-4bb5-8d3c-ef599c4bc8ba
+:CREATED: [2026-12-06 Sun 21:56]
+:END:
+:LOGBOOK:
+- Created [2026-12-06 Sun 21:56]
+:END:
+Under sustained all-core load (for example `bb test` in the agents submodule), the XPS 15 (i9-13900H, 20 threads, Dell 130 W USB-C adapter, platform profile `balanced`) sometimes cuts the CPU package to about 14 W for 20 to 30 s while it stays 100 % busy; the clock falls to 0.5 to 0.9 GHz. Afterwards the package runs at a lower ceiling of about 45 W.
+
+Measured 2026-12-06 (turbostat 7.3.7 as root, 1 s interval; agents change-record design/log/2026-12-06-test-suite-runtime.org, Implementation, entries "slow-run cause"):
+- Before each cut the package drew 52 to 60 W: far below the RAPL limits (76 W, 115 W) and the adapter, so not a power-supply limit.
+- In an earlier run the package reached 98 to 100 C before the cut and cooled to 61 C during it; turbostat on this machine does not report package temperature. CPU thermal throttling is short (package_throttle_max_time_ms 121), so the long fixed cap points to the embedded controller (EC), probably on a temperature sensor (thermal zones SKIN, SEN1..SEN9, TCPU).
+- Effect: a 35 to 40 s `bb test` takes about 60 to 75 s, and real-time tests can fail.
+
+Ideas, untested:
+- Log the thermal zones (SKIN, SEN*, x86_pkg_temp) at 1 s through a cut, to find the trigger sensor.
+- Compare the platform profiles `cool`, `balanced` and `performance` (/sys/firmware/acpi/platform_profile) under the same load.
+- Check thermald, Dell BIOS thermal settings, fan behaviour (dell_smm hwmon) and a cooling pad.
+- Tools: the untracked script ~/dotfiles/agents/.tmp/turbostat.sh runs turbostat with these columns (turbostat linked from nixpkgs linuxPackages_latest.turbostat; consider adding it to the xps15 host config).
