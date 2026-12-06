@@ -47,22 +47,6 @@ SearXNG seems to be the way forward.
 Or Vane, which wraps it: https://github.com/ItzCrazyKns/Vane
 
 
-** STARTED [#B] Remove Hermes from all hosts :nas:
-:PROPERTIES:
-:CUSTOM_ID: 4a40c9c8-9d47-4fe7-8dca-f2cac3537b76
-:CREATED: [2026-10-21 Wed 00:55]
-:STARTED: [2026-10-21 Wed 01:01]
-:HANDOFF: NAS and xps15 done. Remaining: plan task 5d8fa83f (switch the MacBook), then delete ~/.hermes and ~/Library/Application Support/Hermes on the MacBook with owner approval. The dotagents repository has no hermes/ directory left (only a historical design log).
-:END:
-:LOGBOOK:
-- Created [2026-10-21 Wed 00:55]
-- State "STARTED" from "TODO" [2026-10-21 Wed 01:01]
-- State "WAITING" from "STARTED" [2026-11-09 Mon 12:55]
-- State "STARTED" from "WAITING" [2026-11-09 Mon 12:55]
-:END:
-#+IMPORT: [[plan:2026-10-21-remove-hermes-from-all-hosts.org]]
-The owner abandoned Hermes on 2026-10-21. Remove the hermes-agent flake input, overlay and NixOS module (nas, xps15), the services.hermes-agent block and /opt/homelab-agent mount in hosts/odroid-h4/homelab-agent.nix, the disabled Python UniFi unit, hermes-agent in dev/dev-linux.nix, the hermes-desktop cask, and Hermes mentions in docs. Keep hosts/odroid-h4/sudo-authorization.nix (global sudo ticket). The NAS switch unblocks the homelab-agent UniFi collector task. Record /var/lib/hermes and container state before deletion; deletion needs separate approval.
-
 ** TODO Investigate thermal throttling on XPS15 :xps15:
 :PROPERTIES:
 :CUSTOM_ID: 11bd317a-f311-4bb5-8d3c-ef599c4bc8ba

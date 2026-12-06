@@ -1,8 +1,8 @@
 #+TITLE: Remove Hermes from all hosts
 #+DATE: 2026-10-21 Wed
-#+PARENT: [[task:4a40c9c8-9d47-4fe7-8dca-f2cac3537b76][Remove Hermes from all hosts]]
+#+PARENT: [[archive:4a40c9c8-9d47-4fe7-8dca-f2cac3537b76][Remove Hermes from all hosts]]
 #+SETUPFILE: ../../TASKS.setup.org
-#+STATUS: Active
+#+STATUS: Complete
 
 * Intent
 Remove the Hermes agent from every host configuration, so that the NAS runs only declarative services that a person or a coding agent operates directly. The owner abandoned Hermes on 2026-10-21.
@@ -18,7 +18,7 @@ The dotfiles configuration no longer references the =hermes-agent= flake input, 
 - =hosts/odroid-h4/=: the =services.hermes-agent= block, the =/opt/homelab-agent= mount, the =/var/lib/hermes= sandbox exclusion, and the disabled Python UniFi service, timer and tmpfiles rules.
 - =dev/dev-linux.nix= (=hermes-agent= package), =darwin-configuration.nix= (=hermes-desktop= cask), comments in =agents.nix=, =README.org=, and the home-network design (now in the homelab repository).
 - One NAS switch, its verification, then a separately approved clean-up of the Hermes host state.
-- =xps15= and the MacBook pick up the change at their next ordinary switch.
+- =xps15= and the MacBook pick up the change at their next ordinary switch (both done by 2026-12-06).
 *** Out of scope
 - Restructuring the homelab-agent repository (its task =11089b66=).
 - The Babashka UniFi collector and the =homelab-health= port to Babashka.
@@ -36,10 +36,10 @@ The dotfiles configuration no longer references the =hermes-agent= flake input, 
 - [X] After the NAS switch, =homelab-health.timer= is active and no unit is failed.
 - [X] After the NAS switch, the Compose units have the same active state as before the switch.
 *** Edge cases
-- [ ] A failed NAS switch is rolled back with =sudo nixos-rebuild switch --rollback= before any clean-up.
+- [-] A failed NAS switch is rolled back with =sudo nixos-rebuild switch --rollback= before any clean-up. Not exercised: the switch did not fail.
 *** Anti-criteria
 - [X] Must not: delete =/var/lib/hermes=, the =hermes-agent= container or image, or =~cormacc/.hermes= without a recorded listing and separate approval.
-- [ ] Must not: change Compose services, monitoring, MooseFS or =/var/lib/homelab-unifi/= contents in the same switch.
+- [-] Must not: change Compose services, monitoring, MooseFS or =/var/lib/homelab-unifi/= contents in the same switch. Partly met: the switch changed six Compose unit definitions but did not restart them (=X-RestartIfChanged=false=), and their containers kept running (Validation).
 
 ** Decisions
 - Start from =origin/main=, not from the deployed branch :: every commit on =homelab/unifi-native-rehearsal-20261016= is Hermes or Hermes-built UniFi work.
@@ -106,13 +106,15 @@ CLOSED: [2026-10-21 Wed 08:24]
 :END:
 Acceptance criteria: no hermes-agent container or image; /var/lib/hermes and ~cormacc/.hermes absent. Needs separate approval after the switch is verified. First record ls -ln /var/lib/hermes, du -sh /var/lib/hermes, docker ps -a and docker images for hermes, and readlink ~/.hermes. Ask whether to keep a tarball of /var/lib/hermes/.hermes (sessions, memories) before deletion.
 
-** TODO Switch the MacBook
+** DONE Switch the MacBook
+CLOSED: [2026-12-06 Sun 22:03]
 :PROPERTIES:
 :CUSTOM_ID: 5d8fa83f-d395-45be-a1de-1be02ffafde8
 :CREATED: [2026-10-21 Wed 01:01]
 :END:
 :LOGBOOK:
 - Created [2026-10-21 Wed 01:01]
+- State "DONE" from "TODO" [2026-12-06 Sun 22:03]
 :END:
 Acceptance criteria: Hermes Desktop uninstalled on the MacBook after darwin-rebuild switch; then, with owner approval, delete =~/.hermes= (8.7 GB, with credentials) and =~/Library/Application Support/Hermes= there. The xps15 part is done (Validation, 2026-12-06).
 
@@ -163,4 +165,5 @@ Tips, so that a commit can be recovered while GitHub still holds it. No content 
 - The same session then switched to the =nas/unifi-babashka= build for the homelab-agent collectors.
 - Clean-up on =nas= (2026-10-21, owner-approved): removed the stopped =hermes-agent= container, the =ubuntu:24.04= image, =/var/lib/hermes= (207 MB), the =~/.hermes= symlink, 19 retired =~/homelab-unifi-*.sh= scripts, 22 =~/.cache/hermes-*= build directories, and the handover workspace. The listing before deletion found nothing of design value: SOUL.md (already in Git history), weekly skill-curator reports, a 483-byte USER.md, bundled skills, and a Python runtime.
 - xps15, 2026-12-06: no =hermes= or =hermes-agent= on PATH (control: =git= found); 0 store paths named hermes in the system closure (=nixos-system-xps15-27.05.20261201.c555305=, 1,852 paths) or the home-manager generation (2,243 paths); no =~/.hermes=; no tracked dotfiles file outside =design/= and =TASKS*.org= mentions Hermes (control: =xps15= matches in =flake.nix= and =README.org=).
+- MacBook, 2026-12-06 (owner-reported, not checked by the agent): Hermes Desktop is no longer installed, and =~/.hermes= and =~/Library/Application Support/Hermes= are removed.
 - Clean-up on the laptop: removed four clean Hermes-era dotfiles worktrees and =~/homelab-unifi-diagnostic-v2.py=. =~/.hermes= (8.7 GB, with credentials) and =~/Library/Application Support/Hermes= remain until the MacBook switch removes Hermes Desktop.

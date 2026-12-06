@@ -194,7 +194,6 @@ CLOSED: [2026-11-09 Mon 12:57]
 - State "DONE" from "WAITING" [2026-11-09 Mon 12:57]
 :END:
 #+IMPORT: [[plan:2026-09-09-setup-minecraft-with-the-swem-mod.org]]
-
 ** CANCELLED [#C] Add hermes agent instance to administer the local llm server
 CLOSED: [2026-10-21 Wed 00:55]
 :PROPERTIES:
@@ -213,3 +212,22 @@ The hermes agent instance should own the following:
 - Adding models, and applying the correct settings
 - Keeping the installation up to date
 - .... what else ...
+
+** DONE [#B] Remove Hermes from all hosts :nas:
+CLOSED: [2026-12-06 Sun 22:03]
+:PROPERTIES:
+:CUSTOM_ID: 4a40c9c8-9d47-4fe7-8dca-f2cac3537b76
+:CREATED: [2026-10-21 Wed 00:55]
+:STARTED: [2026-10-21 Wed 01:01]
+:ARCHIVED: [2026-12-06 Sun 22:03]
+:ARCHIVE_OLPATH: Improvements
+:END:
+:LOGBOOK:
+- Created [2026-10-21 Wed 00:55]
+- State "STARTED" from "TODO" [2026-10-21 Wed 01:01]
+- State "WAITING" from "STARTED" [2026-11-09 Mon 12:55]
+- State "STARTED" from "WAITING" [2026-11-09 Mon 12:55]
+- State "DONE" from "STARTED" [2026-12-06 Sun 22:03]
+:END:
+#+IMPORT: [[plan:2026-10-21-remove-hermes-from-all-hosts.org]]
+The owner abandoned Hermes on 2026-10-21. Remove the hermes-agent flake input, overlay and NixOS module (nas, xps15), the services.hermes-agent block and /opt/homelab-agent mount in hosts/odroid-h4/homelab-agent.nix, the disabled Python UniFi unit, hermes-agent in dev/dev-linux.nix, the hermes-desktop cask, and Hermes mentions in docs. Keep hosts/odroid-h4/sudo-authorization.nix (global sudo ticket). The NAS switch unblocks the homelab-agent UniFi collector task. Record /var/lib/hermes and container state before deletion; deletion needs separate approval.
