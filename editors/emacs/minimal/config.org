@@ -55,6 +55,7 @@ A literate, Evil-based Emacs configuration, small enough to read end to end.
 - [[#llm][LLM]]
   - [[#eca][ECA]]
   - [[#herdr-emacs-tabs][Herdr Emacs tabs]]
+  - [[#pi-review][pi review]]
 - [[#file-format-support][File format support]]
   - [[#org][Org]]
     - [[#org-tables][Tables]]
@@ -1383,6 +1384,24 @@ The dotagents =emacs-tab= command opens a Herdr tab that runs =emacsclient -t= a
     :ensure nil
     :load-path "~/dotfiles/agents/emacs/herdr-tabs"
     :commands (herdr-tabs-magit herdr-tabs-plan))
+#+end_src
+
+** pi review
+
+The pi =/review= command loads =pi-review.el= from the dotagents =emacsclient= extension into this server, so nothing here loads it. Its commands sit under =C-c r= in the reviewed buffer and the notes buffer; the bindings below add them to the local leader as =, R=, because Evil can shadow minor-mode keys in normal state. =, R= is free in every local-leader table here; =, r= and =, a= are eglot's rename and code actions. See =~/dotfiles/agents/pi/extensions/emacsclient/README.md=.
+
+#+begin_src emacs-lisp
+  (with-eval-after-load 'pi-review
+    (my/local-leader
+      :keymaps '(pi-review-mode-map pi-review-notes-mode-map)
+      "R"   (cons "review" (make-sparse-keymap))
+      "R f" '("FIX note" . pi-review-fix)
+      "R d" '("DISCUSS note" . pi-review-discuss)
+      "R F" '("file note" . pi-review-file-note)
+      "R c" '("review-wide note" . pi-review-change-note)
+      "R t" '("toggle FIX/DISCUSS" . pi-review-toggle-intent)
+      "R q" '("finish" . pi-review-finish)
+      "R k" '("cancel" . pi-review-cancel)))
 #+end_src
 
 * File format support
