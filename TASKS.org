@@ -67,3 +67,16 @@ Ideas, untested:
 - Compare the platform profiles `cool`, `balanced` and `performance` (/sys/firmware/acpi/platform_profile) under the same load.
 - Check thermald, Dell BIOS thermal settings, fan behaviour (dell_smm hwmon) and a cooling pad.
 - Tools: the untracked script ~/dotfiles/agents/.tmp/turbostat.sh runs turbostat with these columns (turbostat linked from nixpkgs linuxPackages_latest.turbostat; consider adding it to the xps15 host config).
+
+** STARTED Install NixOS on the DGX Spark as a LAN inference host :spark:inference:
+:PROPERTIES:
+:CUSTOM_ID: 793acaa5-bbba-4975-a2e7-5db22ee12a04
+:CREATED: [2026-12-06 Sun 23:17]
+:STARTED: [2026-12-06 Sun 23:17]
+:END:
+:LOGBOOK:
+- Created [2026-12-06 Sun 23:17]
+- State "STARTED" from "TODO" [2026-12-06 Sun 23:17]
+:END:
+#+IMPORT: [[plan:2026-12-06-install-nixos-on-the-dgx-spark.org]]
+Replace stock DGX OS on the NVIDIA DGX Spark (GB10, aarch64) with NixOS built on graham33/nixos-dgx-spark, managed like strix, serving local models over an OpenAI-compatible LAN API for the agent harnesses. No Open WebUI here: strix keeps the only instance. Detail in the linked change-record.

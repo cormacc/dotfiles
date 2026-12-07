@@ -1,0 +1,199 @@
+#+TITLE: Install NixOS on the DGX Spark as a LAN inference host
+#+DATE: 2026-12-06 Sun
+#+PARENT: [[task:793acaa5-bbba-4975-a2e7-5db22ee12a04][Install NixOS on the DGX Spark as a LAN inference host]]
+#+SETUPFILE: ../../TASKS.setup.org
+#+STATUS: Accepted
+#+SPEC: [[proj:nixos-base.nix]]
+
+* Intent
+Replace stock DGX OS on the NVIDIA DGX Spark (GB10, aarch64) with a NixOS host built on =graham33/nixos-dgx-spark=, managed in the same way as =strix=, so that the agent harnesses can use it as a second LAN inference server and the owner can experiment with the platform features that the upstream flake exposes.
+
+* Summary
+*Level:* MVP · *Tests:* smoke · *Docs:* README
+
+Draft. The host does not exist yet. Prior art: branch =spark= (=83b1f54=, 2026-08-19) has a standalone host and Home Manager profile. That branch predates the 2026-10-21 history rewrite and the move of the infrastructure hosts to the private homelab repository, and pins an upstream with the 6.17 kernel; upstream now builds NVIDIA's 7.0.14 kernel and the R620 driver. Salvage its content; do not rebase it.
+
+** Scope
+*** In scope
+- A NixOS host =spark= (aarch64-linux) in =hosts/spark/=, output =nixosConfigurations.spark=, that imports =nixosModules.dgx-spark= from =github:graham33/nixos-dgx-spark=, with a disko disk layout, so that =nixos-anywhere= can install it.
+- The shared base module (=nixos-base.nix=), with =virtualisation.docker.enable= changed to =lib.mkDefault= so that the Spark can turn Docker off.
+- One resident model, Qwen4-35B-A3B, served by vLLM with the OpenAI-compatible API on TCP 8000, open on the LAN: first from the vLLM =qwen4= container through Podman, later from the upstream =services.vllm.instances= module.
+- Harness access in both directions: an OpenAI-compatible =spark= provider in the shared pi =models.json= (=agents= submodule, =cormacc/dotagents=), which every host with =agents.nix= links, so pi on any machine reaches the subscriptions, strix (=lemonade=) and the Spark (=spark=).
+- A headless Home Manager profile for the Spark, with =agents.nix= so that the agent harnesses also run on the Spark.
+- The owner-run install: firmware update and data rescue on DGX OS, then the NixOS install.
+- =README.org= and =AGENTS.md= entries for the host.
+*** Out of scope
+- Open WebUI, SearXNG or Vane on the Spark: strix keeps the only instances.
+- Adding the Spark as a backend of the strix Open WebUI.
+- Moving strix or the homelab hosts to Podman.
+- The aarch64 remote-builder role: separate follow-up.
+- Homelab work: the host table in the network design and the nas health checks for the Spark. The homelab repository tracks them; they wait for this task.
+- Two-Spark clustering (ConnectX-7, NCCL), fan-control curves, the 64K-page kernel: available through upstream options after the install, not part of this change.
+- A node exporter: strix has none either.
+
+** Acceptance
+*** Core functionality
+- [ ] =nixosConfigurations.spark= evaluates to a =toplevel= drvPath.
+- [ ] The Spark boots the NixOS system with the NVIDIA kernel from the upstream module (=uname -r= reports the =-nvidia= kernel version).
+- [ ] =nvidia-smi= on the Spark lists the GB10 GPU.
+- [ ] =cormacc= logs in to the Spark over SSH with a key.
+- [ ] =systemctl --failed= on the Spark lists no units.
+- [ ] From strix, =curl http://spark.internal:8000/v1/models= returns HTTP 200 and lists the resident model.
+- [ ] pi on strix completes a one-line prompt through the =spark= provider.
+- [ ] pi on the Spark completes a one-line prompt through the =lemonade= provider, served by strix.
+- [ ] Home Manager activates the Spark profile as =cormacc=.
+*** Edge cases
+- [ ] After a reboot, the vLLM instance serves again without manual action.
+- [ ] The Spark boots and serves when MooseFS is unavailable (the base mount is =nofail=).
+*** Anti-criteria
+- [ ] Must not: change the drvPath of =strix=, =xps15=, =t580= or the homelab =nas=.
+- [ ] Must not: put a LAN address, MAC address or serial number in this repository.
+- [ ] Must not: expose the DGX Dashboard (port 11000) beyond localhost.
+- [ ] Must not: start the NixOS install before the firmware update and the DGX OS data rescue are recorded.
+
+** Decisions
+- The host lives here (=hosts/spark/=), as =strix= does :: a generic workstation that also serves the LAN, unlike the homelab =nas=. Later identity-provider client settings on hosts in this repository carry only public names; client secrets and addresses stay out. (settled: user-directed -- over the homelab repository)
+- Evaluate the host with the upstream flake's =nixpkgs= (=inputs.dgx-spark.inputs.nixpkgs.lib.nixosSystem=) :: the graham33 Cachix and the upstream =overlays.fixes= are built and tested against that pin, and a NixOS module takes its packages from the importing system's package set. The other hosts keep this flake's pin. Keep =dgx-spark= without =inputs.nixpkgs.follows=. (settled: user-approved)
+  Rejected:
+  - This flake's =nixpkgs=: the =spark= branch found aarch64 vLLM broken under =cudaSupport= there, and no cache matches it.
+- Import =nixos-base.nix= and turn Docker off (settled: user-approved) :: shared user, locale, nix settings, GC and SSH with the other hosts. The upstream module enables Podman with =dockerCompat= and =dockerSocket=, which nixpkgs asserts cannot coexist with =virtualisation.docker.enable=. The base module sets Docker with =lib.mkDefault=, so the Spark sets it false without =mkForce=.
+  Rejected:
+  - Standalone host, as on the =spark= branch: it avoided the workstation profile's CUDA rebuilds, but the base module is small and its divergence from the other hosts is the larger cost. Confirm with a dry-run that the base packages substitute.
+- Podman on the Spark, Docker elsewhere (settled: user-approved) :: the container runtime is a per-host choice: on strix =lemond= is native, and on the Spark Podman runs the interim Qwen4 vLLM container and the upstream GPU playbooks, which call =podman run --device nvidia.com/gpu=all=.
+  Rejected:
+  - Podman on strix too: only Vane runs in a container there, and Docker stays the workstation default.
+- Serve Qwen4-35B-A3B from vLLM's =qwen4-arm64-cu132= image as a Podman container unit, then move to the upstream =services.vllm.instances= module when the pinned nixpkgs vLLM supports =qwen4_moe= (settled: user-directed -- over waiting for nixpkgs, and over llama.cpp with GGUF) :: the pinned nixpkgs has vLLM 0.34.0, and Qwen4 support exists only in the dedicated =qwen4= images. The image is pinned by digest. Experiments use the upstream playbook devShells, not host changes.
+  Rejected:
+  - Wait for nixpkgs: unknown delay, and the model is unavailable meanwhile.
+  - llama.cpp with GGUF: matches strix's runtime, but does not use the GB10 FP8 and NVFP4 paths.
+  - Lemonade, for symmetry with strix: =nix-amd-ai= packages Lemonade for =x86_64-linux= only.
+  - llama.cpp or Ollama as the first server: they keep GGUF parity with strix, but do not use the GB10 NVFP4 path that is the reason for the hardware. Remains an option for a second service.
+- One shared pi provider configuration on all machines (settled: user-directed) :: =agents.nix= links the same =agents/pi/settings.json= and =models.json= on every host whose Home Manager profile imports it, the Spark included (plan task 5), so each machine has the same providers: the subscriptions, =lemonade= (strix) and =spark=. Subscription and Lemonade credentials stay per machine in =~/.pi/agent/auth.json=, after one =/login= on each machine. pi is the only harness; dirge is removed (dotagents task 3b741229).
+- A static =spark= provider in =models.json=, and the lemonade-pi-plugin for strix (settled: user-approved) :: pi takes a custom OpenAI-compatible provider in =models.json= (=baseUrl= =http://spark.internal:8000/v1=, =api: openai-completions=) with the one resident model listed. The Spark is not a Lemonade server, so the plugin cannot discover it. The plugin keeps one server per login; on the Spark, =/login= Lemonade takes the URL =http://strix.internal:13305= typed at its prompt, so the Spark needs no inbound UDP 13305 for the beacon. Strix already opens TCP 13305.
+  Rejected:
+  - A static =lemonade= provider for strix in =models.json=: it duplicates the plugin, and the Lemonade model list changes as models are pulled, so a static list goes stale.
+- Single-boot NixOS on the whole NVMe; DGX OS is wiped (settled: user-directed -- over dual boot) :: firmware updates continue on NixOS through fwupd, because NVIDIA publishes DGX Spark firmware to LVFS (upstream README, "Firmware updates"). Returning to DGX OS needs NVIDIA's recovery media.
+  Rejected:
+  - Dual boot: a custom partition layout, a shared boot loader and a partial =nixos-anywhere= install, for an OS kept mainly for comparison.
+- disko and =nixos-anywhere= install, with the upstream disk layout (settled: user-approved) :: the layout is declarative and the upstream flake tests it with =--vm-test=.
+- Open WebUI stays on strix only (settled: user-directed).
+
+** Risks
+- The NVIDIA kernel, the driver or vLLM miss the caches and build from source on the GB10 for hours: check substitution with a dry-run build before the install.
+- The upstream =cudaCapabilities= (12.0, 12.1) does not match the Flox cache, so CUDA packages outside the graham33 Cachix rebuild: accepted for the first install; upstream README section "Matching the Flox cache with cudaCapabilities" gives the trade-off.
+- Some Sparks overheat under sustained load until the embedded controller cuts power: start with =hardware.dgx-spark.gpuClockCap= unset; set it to 2200--2300 if a power cut occurs.
+- Only DGX OS boots from the factory firmware (upstream README, "Firmware updates", issue 32): update the firmware from DGX OS before the wipe; later updates use =fwupdmgr= on NixOS.
+- Upstream changes fast (kernel 6.17 to 7.0 in four months): pin through =flake.lock= and bump deliberately.
+
+* Plan
+** TODO Record the DGX OS state and update the firmware (owner)
+:PROPERTIES:
+:CUSTOM_ID: b1cee835-6ed8-4274-aaaa-7723bbac056e
+:CREATED: [2026-12-06 Sun 23:18]
+:END:
+:LOGBOOK:
+- Created [2026-12-06 Sun 23:18]
+:END:
+Acceptance criteria: the firmware versions before and after the update are in * Implementation; the data to keep from DGX OS (model caches, home files) is copied off the Spark, with its destination named in * Implementation; spark.internal resolves from strix. Must not: record a LAN address or MAC here. Upstream README section "Firmware updates".
+
+** TODO Add the spark host profile with the upstream module and disko layout
+:PROPERTIES:
+:CUSTOM_ID: b338c5e4-c9d2-44fc-89aa-2b7a34b79db5
+:CREATED: [2026-12-06 Sun 23:18]
+:END:
+:LOGBOOK:
+- Created [2026-12-06 Sun 23:18]
+:END:
+Acceptance criteria: nixosConfigurations.spark evaluates; it imports nixosModules.dgx-spark and nixos-base.nix; nixos-base.nix sets virtualisation.docker.enable with lib.mkDefault, and the spark host sets it false without mkForce; Docker is off and Podman on; SSH is key-only; a dry-run build shows the kernel, the NVIDIA driver and vLLM as substitutable. Must not: change the drvPath of strix, xps15, t580 or the homelab nas (check nas with --override-input dotfiles ~/dotfiles). Salvage from 83b1f54:hosts/spark/nixos-configuration.nix.
+
+** TODO Serve Qwen4-35B-A3B from the vLLM qwen4 container through Podman
+:PROPERTIES:
+:CUSTOM_ID: ddc41291-14ff-43cf-abaa-0671592adfe2
+:CREATED: [2026-12-06 Sun 23:18]
+:BLOCKED-BY: task:b338c5e4-c9d2-44fc-89aa-2b7a34b79db5
+:END:
+:LOGBOOK:
+- Created [2026-12-06 Sun 23:18]
+:END:
+Acceptance criteria: a virtualisation.oci-containers unit with the podman backend runs vllm/vllm-openai:qwen4-arm64-cu132, pinned by digest, with the GPU through CDI (nvidia.com/gpu=all); it starts at boot and serves the OpenAI-compatible API on port 8000; it serves sambit9238/Qwen4-35B-A3B-NVFP4; the serve arguments include --trust-remote-code, --kv-cache-dtype fp8, --enable-auto-tool-choice, --tool-call-parser qwen4 and --reasoning-parser qwen4; the Hugging Face cache is a host volume that survives a container replacement; TCP 8000 is open in the firewall; port 11000 is not. Recipe on a DGX Spark: model card sambit9238/Qwen4-35B-A3B-NVFP4.
+
+** TODO Install NixOS on the Spark with nixos-anywhere (owner)
+:PROPERTIES:
+:CUSTOM_ID: b8dabc6f-2e8f-4e44-8cf8-d0ae4c13ddf4
+:CREATED: [2026-12-06 Sun 23:18]
+:BLOCKED-BY: task:b1cee835-6ed8-4274-aaaa-7723bbac056e
+:BLOCKED-BY+: task:ddc41291-14ff-43cf-abaa-0671592adfe2
+:END:
+:LOGBOOK:
+- Created [2026-12-06 Sun 23:18]
+:END:
+Acceptance criteria: the Spark boots the NixOS system; uname -r reports the -nvidia kernel; nvidia-smi lists the GB10; key-based SSH as cormacc works; systemctl --failed is empty; /v1/models answers from strix. Owner executes: OS install.
+
+** TODO Add the headless Home Manager profile with the agent tools for the Spark
+:PROPERTIES:
+:CUSTOM_ID: be17b27b-02b6-48cb-8503-1317366b624d
+:CREATED: [2026-12-06 Sun 23:18]
+:BLOCKED-BY: task:b8dabc6f-2e8f-4e44-8cf8-d0ae4c13ddf4
+:END:
+:LOGBOOK:
+- Created [2026-12-06 Sun 23:18]
+:END:
+Acceptance criteria: homeConfigurations.spark imports home-core-linux.nix and agents.nix, built with an aarch64-linux package set; home-manager switch activates it on the Spark as cormacc; pi, herdr and ot run on the Spark; pi on the Spark completes a one-line prompt through the spark provider and, after one /login with the URL http://strix.internal:13305, through the lemonade provider. Must not: pull the desktop, editor or dev layers of home.nix. agents.nix packages (pi, claude-code, herdr, herdr-core, herdr-app, typescript-language-server, jq) report meta.available on aarch64-linux (checked 2026-12-06); building them is not yet checked. herdr-app is the desktop app: consider leaving it out on a headless host.
+
+** TODO Add the spark provider to the shared pi configuration
+:PROPERTIES:
+:CUSTOM_ID: 11457c8e-a0cc-4795-a870-fee7734d1fb8
+:CREATED: [2026-12-06 Sun 23:18]
+:BLOCKED-BY: task:b8dabc6f-2e8f-4e44-8cf8-d0ae4c13ddf4
+:END:
+:LOGBOOK:
+- Created [2026-12-06 Sun 23:18]
+:END:
+Acceptance criteria: pi on strix completes a one-line prompt with the spark provider; the lemonade provider and the subscriptions still work on strix; the same models.json is live-linked on the Spark. File: agents/pi/models.json in the agents submodule (cormacc/dotagents), then a submodule bump here. Must not: put a LAN address in either repository; use the hostname.
+
+** TODO Document the spark host in README.org and AGENTS.md
+:PROPERTIES:
+:CUSTOM_ID: 36c2a5e6-5538-4929-8e3b-8d17572bba95
+:CREATED: [2026-12-06 Sun 23:18]
+:BLOCKED-BY: task:b338c5e4-c9d2-44fc-89aa-2b7a34b79db5
+:END:
+:LOGBOOK:
+- Created [2026-12-06 Sun 23:18]
+:END:
+Acceptance criteria: README.org lists the spark host and its build and deploy commands; AGENTS.md states why spark uses the dgx-spark nixpkgs and must not follow ours.
+
+** TODO Move Qwen4 serving to the native upstream vLLM module
+:PROPERTIES:
+:CUSTOM_ID: 72718c20-ab15-4934-8789-bce521c3ebd8
+:CREATED: [2026-12-06 Sun 23:28]
+:BLOCKED-BY: task:b8dabc6f-2e8f-4e44-8cf8-d0ae4c13ddf4
+:END:
+:LOGBOOK:
+- Created [2026-12-06 Sun 23:28]
+:END:
+Acceptance criteria: services.vllm.instances serves the same model on port 8000 from the nixpkgs vLLM; the container unit and its image are removed; pi prompts through the spark provider still complete. Start when the vLLM in the dgx-spark nixpkgs pin lists qwen4_moe among its supported architectures.
+
+* Implementation
+
+* Open questions
+** DECIDED Which model is resident first?
+:PROPERTIES:
+:DECIDED: [2026-12-06 Sun 23:25]
+:END:
+Decision (owner): Qwen4-35B-A3B (released 2026-12-04; MoE, about 3B active, plus a 20.5 GB n-gram table that vLLM keeps in host memory). Strix is to serve it too before the two hosts are compared. Checkpoint (owner): an NVFP4 build, over Qwen's FP8: =sambit9238/Qwen4-35B-A3B-NVFP4=, the build validated on a DGX Spark with the =qwen4-arm64-cu132= image. Ollama's =qwen4:35b-a3b-nvfp4= is not an option: Ollama lists it as an MLX tag, and Ollama runs NVFP4 only in its MLX backend, which reports "this model requires macOS" on Linux (ollama/ollama issues 15172 and 16056).
+** DECIDED How does the Spark serve Qwen4 before a vLLM release supports it?
+:PROPERTIES:
+:DECIDED: [2026-12-06 Sun 23:25]
+:END:
+Decision (owner): Podman container now, native module later. See Decisions.
+=qwen4_moe= support is in vLLM's dedicated =vllm/vllm-openai:qwen4= images (a dev build; =vllm/vllm-openai:qwen4-arm64-cu132= is reported working on a DGX Spark with =--kv-cache-dtype fp8=). The upstream dgx-spark pin has nixpkgs vLLM 0.34.0, and vLLM 0.35 is at rc1 (sources: vLLM blog 2026-12-04 "Qwen4-35B-A3B on vLLM: Day-0 Support"; model card =sambit9238/Qwen4-35B-A3B-NVFP4=). Options: a Podman container unit now, then the native module once nixpkgs vLLM supports Qwen4; or wait for nixpkgs; or llama.cpp with a GGUF build.
+** DECIDED Do agent harnesses also run on the Spark?
+:PROPERTIES:
+:DECIDED: [2026-12-06 Sun 23:37]
+:END:
+Decision (owner): yes. The Spark's Home Manager profile adds =agents.nix=; see plan task 5.
+** DECIDED Wipe DGX OS, or keep it for dual boot?
+:PROPERTIES:
+:DECIDED: [2026-12-06 Sun 23:40]
+:END:
+Decision (owner): wipe; single-boot NixOS on the whole NVMe with the upstream disko layout. See Decisions.
