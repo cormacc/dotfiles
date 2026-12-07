@@ -1,0 +1,229 @@
+#+TITLE: Modernise Hyprland config for 0.57 Lua, aligned with sway
+#+DATE: 2026-12-07 Mon
+#+PARENT: [[task:53457e35-93f9-4b48-8675-301ade30618b][Modernise Hyprland config for 0.57 Lua, aligned with sway]]
+#+SETUPFILE: ../../TASKS.setup.org
+#+SESSION: pi:01a24deb-3343-75d5-ab52-4b6b47458fb2 xps15 [2026-12-07 Mon 00:33]
+#+STATUS: Review
+#+NO_SPEC: true
+
+* Intent
+Make the unmaintained Hyprland configuration work with current upstream Hyprland and its best practice, so that Hyprland is a usable alternative to sway on the same hosts. The same keys must do the same things in both compositors, and the desktop must behave the same way.
+
+* Summary
+*Level:* MVP · *Tests:* smoke · *Docs:* inline
+
+Hyprland 0.57.2 reads only =~/.config/hypr/hyprland.lua=, so the old hyprlang files (=hyprland.conf=, =keybindings.conf=, =submaps.conf=) had no effect. They are replaced by a Lua configuration in =wayland/hypr/config/=, started from the upstream 0.57.2 example and adapted to the sway configuration in =wayland/sway/config/=. The static configuration passes =Hyprland --verify-config=. Binds that run Lua functions are checked against the Hyprland source only; a live session check is outstanding. Eleven open decisions, including whether to trial a desktop shell, are in [[*Open questions]].
+
+** Scope
+*** In scope
+- Hyprland Lua configuration in =wayland/hypr/config/=: monitors, look, input, window rules, autostart, keybinds and sway-mode submaps.
+- Every key bound in the sway configuration, with the same action, or a recorded gap.
+- uwsm session integration (the NixOS hosts set =programs.hyprland.withUWSM = true=).
+- =wayland/hypr/hypr.nix=: the packages the new binds call, and =~/.config/uwsm/env=.
+- Hyprland waybar configuration: remove =swaymsg= actions.
+*** Out of scope
+- Changes to the sway configuration, including its known faults (missing =swayr=, =$shutdown=, =$term_float= flags).
+- Idle management (hypridle) and a =hyprlock.conf=; see [[*Open questions]].
+- A replacement desktop shell (dux-shell, Noctalia); evaluated in [[*Context]], not adopted here.
+- Home Manager's =wayland.windowManager.hyprland= module.
+
+** Acceptance
+*** Core functionality
+- [X] =Hyprland --verify-config -c wayland/hypr/config/hyprland.lua= prints =config ok= and exits 0.
+- [X] Each module is loaded: a copy with one fault in =look.lua= and one in =modes.lua= reports both faults and exits 1.
+- [X] Each sway binding in =navigation.conf=, =layout.conf=, =config= and =keybindings.d/*= has a Hyprland bind with the same keys, or an entry in [[*Open questions]].
+- [X] Each sway mode (launch, display, recording, resize, screenshot, shutdown) is a Hyprland submap entered by the same keys.
+- [X] =nix eval --impure '.#homeConfigurations.default.activationPackage.drvPath'= succeeds.
+- [ ] In a Hyprland session, each bind that calls a Lua function does its action without an error notification: =SUPER+space=, =SUPER+s=, =SUPER+w=, =SUPER+e=, =SUPER+SHIFT+minus=, =ALT+plus=, =ALT+minus=, =SUPER+t=, =Escape= on a floating shell, display submap keys, resize submap =plus= and =minus=.
+- [ ] In a uwsm session, =SUPER+Return= starts the terminal in its own =app-*.scope= unit.
+*** Edge cases
+- [X] Outside a uwsm session, launch commands run without =uwsm app --= (=defs.app=).
+- [X] =maestral_qt= autostart is skipped when the command is absent.
+*** Anti-criteria
+- [X] Must not: change any file under =wayland/sway/=.
+- [X] Must not: put environment variables in =hyprland.lua= (upstream asks for =~/.config/uwsm/env=).
+- [X] Must not: start =graphical-session.target= or =hyprland-session.target= from the config; Hyprland 0.57 and uwsm do this.
+
+** Decisions
+- Rewrite from the upstream 0.57.2 example, not a port of the old file :: the old hyprlang config was dead code under 0.57 and much of it was the 0.4x example. (settled: user-directed -- over porting the existing config)
+  Rejected:
+  - Port the old hyprlang files to Lua line by line: keeps stale example content and the old non-sway binds.
+  - Home Manager =wayland.windowManager.hyprland.settings=: needs a rebuild for each edit; the repo links editable config out of the store (=mkOutOfStoreSymlink=), and the HM systemd integration conflicts with uwsm.
+- sway is the reference for keys :: where the old Hyprland binds disagreed with sway (=SUPER+V= float, =SUPER+E= file manager, =SUPER+S= special workspace, =SUPER+P= pseudo), the sway action wins.
+- Split the config into =require= modules :: upstream recommends it; each =require= runs in its own scope, so a fault in one module does not stop the others.
+- Detect uwsm from =/proc/self/cgroup= (=wayland-wm@= unit) :: a file read cannot block the compositor; =uwsm check is-active= starts Python for each call. uwsm sets no environment variable for this.
+- Hyprland groups stand in for sway tabbed and stacking layouts :: =SUPER+s= and =SUPER+w= make a group (idempotent, as in sway); =SUPER+e= ungroups, else toggles the dwindle split; =binds.movefocus_cycles_groupfirst= makes focus keys step through tabs.
+- Runtime monitor, device and gap changes use =hl.monitor=, =hl.device= and =hl.config= from bind functions :: the source schedules a refresh for each; the changes last until the next config reload.
+- Screenshots use =grimblast= :: =grimshot= is sway-specific; =grimblast save <target> -= gives the same pipe to =swappy= as the sway mode.
+
+** Shipped
+- REMOVED :: the hyprlang files =hyprland.conf=, =keybindings.conf= and =submaps.conf= from =wayland/hypr/config/=.
+- ADDED :: =wayland/hypr/config/hyprland.lua= and modules =defs=, =monitors=, =look=, =input=, =rules=, =autostart=, =keybinds=, =modes=.
+- ADDED :: =wayland/hypr/config/scripts/= =switch-window.sh= (fuzzel window picker), =screenshot.sh= (grimblast), =recorder.sh= (wf-recorder, hyprctl window areas for slurp).
+- ADDED :: =wayland/hypr/config/.luarc.json= points LuaLS at the Hyprland stubs in =/run/current-system/sw/share/hypr/stubs=.
+- MODIFIED :: =waybar-hyprland.conf= renamed to =waybar-hyprland.jsonc=; click actions use =hyprctl switchxkblayout= and =kitty --class floating_shell=.
+- MODIFIED :: =wayland/hypr/hypr.nix= installs =grimblast= and =hyprshutdown=, and links =~/.config/uwsm/env= to the Home Manager session variables script.
+
+** Gotchas
+- Hyprland 0.57 ignores =hyprland.conf= silently: it looks only for =hyprland.lua= (=src/config/supplementary/jeremy/Jeremy.cpp= =getMainConfigPath=). A leftover hyprlang file is not an error.
+- The upstream wiki tracks Hyprland git, not the release: it documents =hl.dsp.workspace.show=, which 0.57.2 does not have. Check =src/config/lua/bindings/LuaBindingsDispatchers.cpp= at the release tag.
+- =--verify-config= runs the config but not bind functions; faults inside a =function()= bind show only at key press.
+- A runtime =hl.monitor= rule merges only with an existing rule for the same =output= string. =rescale= uses the connector name, while the layouts use =desc:= strings; which rule wins is not checked.
+
+** Risks
+- Monitor layouts p53 and the =ALT+plus= / =ALT+minus= rescale are untested; a bad rule can leave an output at the wrong position until =SUPER+SHIFT+c= reloads the config.
+- =plus= is a shifted key on the US layout. As in sway, =ALT+plus= and the resize-mode =plus= may not trigger without Shift.
+- The Hyprland config reuses =~/.config/sway/scripts/brightness.sh=; it breaks if =sway.nix= is removed from =home.nix=.
+
+** Follow-ups
+- Plan tasks below; a desktop shell trial task if [[*OPEN Trial a desktop shell?]] is answered yes.
+
+* Context
+** Desktop shell evaluation
+Question: should one desktop shell replace the hand-assembled stack (waybar, swaync, fuzzel, wob, cliphist, wlsunset, swaylock/hyprlock) in both sway and Hyprland? Requirements: works in sway and Hyprland, configuration can live in this repository, no key conflicts with the sway binds that cannot be overridden, packaged in nixpkgs. All facts checked 2026-12-07 against GitHub and the pinned nixpkgs.
+
+*** dux-shell
+[[https://github.com/duxlabs-dev/dux-shell][dux-shell]] facts:
+- Identity :: Dux Modular Shell (=dms= CLI) is the renamed DankMaterialShell: the flake still exports =homeModules.dank-material-shell= and =distro/nix/dms-rename.nix=. Quickshell (QML) front end, Go daemon, MIT licence.
+- Activity :: about 9.3k stars, 425 open issues, last push 2026-12-06. Releases v2.0.0 (2026-10-20) to v2.1.2 (2026-11-08): four releases in 19 days.
+- Scope :: the README says it replaces waybar, swaylock, swayidle, mako, fuzzel and polkit, and adds a launcher, control centre, clipboard history, OSD, night mode, idle and lock, MPRIS and theming from the wallpaper (matugen).
+- Compositors :: niri, Hyprland, sway, MangoWC, labwc, Scroll, Miracle WM. Tag v2.1.2 ships Hyprland Lua fragments (=core/internal/config/embedded/hypr-*.lua=). DMS owns =dms/binds.lua=; user overrides go in =dms/binds-user.lua=.
+- Nix :: the pinned nixpkgs has =dux-shell= and =dms-shell= 2.1.2 and a NixOS module =programs.dux-shell= (=enable=, =systemd=, =plugins=, =enableClipboard=, =enableDynamicTheming= and others). The Home Manager input has no module; the upstream flake provides =programs.dank-material-shell= with a =settings= attribute set written to =~/.config/dms/settings.json=.
+
+Fit:
+- For :: one shell for sway and Hyprland matches the intent (same desktop in both) better than two waybar configs. It fills gaps that this change leaves open: idle and lock (see [[*OPEN Idle and lock]]), clipboard history UI, OSD, notification centre, night light.
+- Against :: its default binds conflict with sway on =SUPER+space=, =SUPER+d=, =SUPER+x=, =SUPER+a=, =SUPER+v=, =SUPER+Tab=, =SUPER+f= (maximise) and =SUPER+w=. =dms setup= writes compositor fragments into =~/.config/hypr=, which is this repository, so it must not run there. Settings are mostly changed in its GUI; whether a Nix-managed =settings.json= stays writable is not checked. Large dependency surface (Qt 6, Quickshell, Go daemon) and fast release churn. It would replace a lock screen with one that has a shorter track record than hyprlock and swaylock.
+
+*** Noctalia
+[[https://github.com/noctalia-dev/noctalia][Noctalia]] facts:
+- Identity :: v5 is a native C++ shell on Wayland and OpenGL ES, with no Qt or GTK dependency; it no longer uses Quickshell (the =noctalia= 5.6.0 build inputs in nixpkgs have no Qt). MIT licence. The repository moved from =noctalia-dev/noctalia-shell=.
+- Activity :: about 12.5k stars, 631 open issues, created 2025-07. The v5 rewrite started at v5.0.0-beta1 (2026-07-02); releases come every one to two weeks (v5.5.0 2026-11-12, v5.6.0 2026-11-20).
+- Scope :: bars, launcher, control centre, notifications, wallpaper, lock screen, idle, session actions, clipboard history, OSD, tray and desktop widgets; non-essential features are plugins.
+- Compositors :: the README names niri, Hyprland, sway, Scroll, Mango, labwc and dwl.
+- Configuration :: TOML with hot reload, GUI-managed overrides and IPC (README; =example.toml= in the repository).
+- Nix :: the pinned nixpkgs has =noctalia= 5.6.0 and a NixOS module =programs.noctalia= (=enable=, =package=, =recommendedServices=, =systemd=). The pinned Home Manager has =programs.noctalia= (=settings=, =customPalettes=, =checkConfig=, =systemd=, =package=); its =settings= description says the settings menu can still override them at runtime.
+
+Fit:
+- For :: meets the compositor requirement. Its TOML configuration can be managed from this repository, either by the Home Manager module (with =checkConfig=) or by =mkOutOfStoreSymlink=; dux-shell's settings are mostly GUI-managed. Covers the same gaps as dux-shell.
+- Against :: the v5 code base is five months old and changes fast. Runtime changes from the settings menu can diverge from the repository; where they are stored is not checked. Same lock-screen concern as dux-shell.
+
+*** Other candidates
+- Quickshell itself :: v0.3.2 (2026-10-08), pre-1.0, 940 open issues. Every Quickshell shell carries this risk.
+- Caelestia (=caelestia-shell= 2.5.0 in nixpkgs, Quickshell) :: Hyprland only. Rejected: no sway.
+- end-4 dots-hyprland (Quickshell) :: a complete dotfiles set that owns the Hyprland config; Hyprland only; one release (2026-05-11); not in nixpkgs. Rejected.
+- HyprPanel (AGS) :: archived. Rejected.
+- ironbar (=ironbar= 0.19.1 in nixpkgs, GTK 4, Rust) :: first-class sway and Hyprland support, since 2022. A bar only: the stable option if the rest of the stack stays.
+- waybar (=waybar= 0.16.0) :: current baseline.
+
+*** Recommendation
+Do not adopt a shell in this change: it is a separate domain (shell, not compositor config), it would change the sway desktop too, and both full-shell candidates are young and change fast. If wanted, run one time-boxed trial task that compares dux-shell and Noctalia on xps15 against the requirements above: start each by hand from a session, not as a user service, so that the daily sway setup is unchanged; keep our binds and call each shell's IPC for launcher, clipboard, notifications and power menu; test Hyprland first, then sway. Do not run =dms setup= in =~/.config/hypr=. If stability matters more than the extra features, keep waybar or try ironbar, and close the idle and lock gap with hypridle and swayidle.
+
+* Plan
+** DONE Replace the hyprlang config with Lua modules aligned with sway
+CLOSED: [2026-12-07 Mon 00:49]
+:PROPERTIES:
+:CUSTOM_ID: 1b3ec528-70d2-47c9-bdc0-b97f0c53b78a
+:CREATED: [2026-12-07 Mon 00:49]
+:END:
+:LOGBOOK:
+- Created [2026-12-07 Mon 00:49]
+- State "DONE" from "TODO" [2026-12-07 Mon 00:49]
+:END:
+Acceptance criteria:
+- =Hyprland --verify-config= passes; the fault-injection copy fails with both faults.
+- Must not: change files under =wayland/sway/=.
+
+** TODO Live-check the runtime-only binds in a Hyprland session
+:PROPERTIES:
+:CUSTOM_ID: e30ee46c-7e10-4e4b-bd92-4e98511a16c2
+:CREATED: [2026-12-07 Mon 00:49]
+:END:
+:LOGBOOK:
+- Created [2026-12-07 Mon 00:49]
+:END:
+Acceptance criteria:
+- Each function bind in [[*Core functionality]] does its action; =hyprctl= shows no config errors.
+- In the uwsm session, =systemctl --user list-units 'app-*'= shows the terminal started by =SUPER+Return=.
+- Display submap =x= restores the docked layout after =i=.
+
+Needs the user at the keyboard: home-manager switch, then log in to =Hyprland (uwsm-managed)=, or run a nested Hyprland in sway first for the non-monitor binds.
+
+** TODO Apply the decisions from the open questions
+:PROPERTIES:
+:CUSTOM_ID: 3923c03e-8977-4dec-bbff-00adafe8652e
+:CREATED: [2026-12-07 Mon 00:49]
+:END:
+:LOGBOOK:
+- Created [2026-12-07 Mon 00:49]
+:END:
+Acceptance criteria:
+- Each =OPEN= item in [[*Open questions]] is =DECIDED= with its decision.
+- Each decision that changes behaviour is in the config, and =Hyprland --verify-config= still passes.
+- A desktop shell trial, if chosen, is a separate task in =TASKS.org=, not a task in this record.
+
+** TODO Commit the change
+:PROPERTIES:
+:CUSTOM_ID: a1bf8732-3ab7-43b1-bfd8-8235ace70f7f
+:CREATED: [2026-12-07 Mon 00:49]
+:END:
+:LOGBOOK:
+- Created [2026-12-07 Mon 00:49]
+:END:
+Acceptance criteria:
+- One commit holds the =wayland/hypr/= changes, =TASKS.org= and this record.
+- Must not: include the unrelated =agents= submodule change or =.dirge/=.
+
+* Implementation
+- Module order in =hyprland.lua= matters where modules read each other: =modes= reads =general.gaps_in= set by =look=, and both =keybinds= and =modes= use =defs=; =modes= uses =monitors.apply=.
+- =defs.lua= holds the sway-equivalent programs and colours (=matcha-blue= theme: accent =#3498db=, inactive =#282a2b=).
+- Submaps defined with ~"reset"~ (=hl.define_submap(name, "reset", fn)=) return to the global keymap after any bind; resize has no reset, as in sway. Submap names list their keys, because waybar's =hyprland/submap= module shows the name.
+- =Escape= on a =floating_shell= window is a =release= + =non_consuming= bind, so the key still reaches other windows.
+- Session exit: =uwsm stop= in a uwsm session (uwsm warns that =hl.dsp.exit()= forces shutdown); =hyprshutdown= otherwise, with =-p 'systemctl poweroff'= or =reboot=.
+- Autostart runs =nm-applet=, =swaync=, waybar, =wl-paste --watch cliphist store= and =maestral_qt=. blueman-applet, wob and wlsunset are Home Manager user services; Hyprland starts =graphical-session.target=, so they start without an =exec=.
+- Monitor scales are 1.6 and 1.666667, not sway's 1.625 and 1.667, because Hyprland accepts only scales that give an integer logical size.
+- Waybar JSONC keeps its trailing commas; waybar accepts them, =jq= does not.
+
+* Validation
+- =Hyprland --verify-config -c wayland/hypr/config/hyprland.lua= :: =config ok=, exit 0. Baseline: the upstream example passes; a two-line bad config fails with both errors.
+- Fault injection :: a copy with an unknown key in =look.lua= and an invalid direction in =modes.lua= fails with exit 1 and reports both, so every module is loaded and checked.
+- =nix eval --impure '.#homeConfigurations.default.config.xdg.configFile."uwsm/env".source'= :: resolves to =hm-session-vars.sh=. =activationPackage.drvPath= evaluates.
+- =shellcheck= on =scripts/*.sh= :: no findings.
+- Not run :: no live or nested Hyprland session; Hyprland was not running and a nested instance would take keyboard focus in the user's sway session. Bind functions were checked against the 0.57.2 source: =LuaBindingsDispatchers.cpp= (argument names), =LuaBindingsToplevel.cpp= (=hlBind= flags, =hlDefineSubmap=), =LuaBindingsConfigRules.cpp= (=hlMonitor=, =hlDevice=, =hlConfig= refresh), =objects/LuaMonitor.cpp=, =objects/LuaWindow.cpp=, =types/LuaConfigCssGap.cpp=.
+
+* Open questions
+Each item gives the current behaviour first, then the options.
+
+** OPEN =SUPER+a= (sway: focus parent)
+Hyprland has no container tree, so there is no parent to focus. Current: unbound. Options: leave unbound; or bind it to =hl.dsp.focus({ last = true })=, which is a different action on a familiar key.
+
+** OPEN =SUPER+SHIFT+f= (sway: fullscreen global)
+Hyprland cannot make one window span all outputs. Current: same as =SUPER+f= (fullscreen). Option: maximise (=mode = "maximized"=), which keeps bars and gaps and gives the key a distinct use.
+
+** OPEN =SUPER+s= (sway: stacking layout)
+Current: makes a tabbed group, the same as =SUPER+w=. A stacked tab bar is one global setting (=group.groupbar.stacked=), so it cannot differ per group. Options: keep; or set the groupbar to stacked for all groups.
+
+** OPEN Scratchpad cycling
+Current: =SUPER+minus= shows all scratchpad windows at once (special workspace =scratchpad=); sway cycles them one at a time. Options: accept; or write a bind function that shows one window at a time (extra code, untested).
+
+** OPEN Commands not installed on xps15
+=inhibit-idle= (sway =SUPER+SHIFT+i=): unbound. =wf-recorder=: record mode only notifies. =firefox-devedition=: launch =SHIFT+w= opens =firefox=. =code=, =virt-manager=: bound but absent. Options for each: install it; or drop the bind from both compositors.
+
+** OPEN Floating shell terminal
+Current: kitty with =--class floating_shell=, because ghostty requires a reverse-DNS class. sway's =$term_float= passes kitty flags to ghostty, so it fails in sway. Options: keep kitty in Hyprland and fix sway to match; or use ghostty with a reverse-DNS class (for example =dev.cormacc.floating_shell=) in both, and update the window rules.
+
+** OPEN Small departures from sway
+- =XF86PowerOff=: unbound, because sway binds it to =$shutdown=, which is never defined. Option: bind it to the session submap in both.
+- Resize-mode gaps: changes gaps on all workspaces, not the current one.
+- Workspace 13 is on the internal display; sway places 33 there and leaves 13 unplaced.
+
+** OPEN Display layouts
+xps15 values come from the old Hyprland config (scale 1.6, =transform = 3=); p53 values are converted from sway and are untested. Should the layouts move per host (=hosts/<host>/=) rather than sit in the shared config?
+
+** OPEN Clipboard history in sway
+Hyprland now runs =wl-paste --watch cliphist store=; sway does not, so its =SUPER+SHIFT+p= picker is empty. Options: add the same autostart to sway; or move it to a Home Manager user service for both.
+
+** OPEN Idle and lock
+No hypridle and no =hyprlock.conf=; hyprlock uses its defaults, and nothing locks on idle (sway's swayidle is also disabled). Options: add hypridle with sway's timeouts (240 s idle, 300 s lock, 600 s screen off); add a themed =hyprlock.conf=; or leave both for a shell decision (see next item).
+
+** OPEN Trial a desktop shell?
+See [[*Desktop shell evaluation]]. Options: no, keep the current stack; try ironbar in place of waybar; or one separate time-boxed trial task on xps15 that compares dux-shell and Noctalia in Hyprland, then sway.

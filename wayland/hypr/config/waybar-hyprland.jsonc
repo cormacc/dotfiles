@@ -1,6 +1,7 @@
 {
-//See https://wiki.hyprland.org/Useful-Utilities/Status-Bars/
-//and https://github.com/Alexays/Waybar/wiki/Module:-Hyprland
+// Hyprland counterpart of ~/.config/sway/waybar-sway.jsonc.
+// See https://wiki.hypr.land/useful-utilities/status-bars/
+// and https://github.com/Alexays/Waybar/wiki/Module:-Hyprland
 //LAYOUT
     "position": "bottom",
     "layer": "top",
@@ -31,14 +32,15 @@
 
 // MODULE CONFIGURATION
     "hyprland/window": {
+        "max-length": 50,
         "separate-outputs": true
     },
 
     "hyprland/language": {
-        "format": "   {}"
-        // "min-length": 5,
-        // "tooltip": false,
-        // "on-click": "swaymsg input type:keyboard xkb_switch_layout next"
+        "format": "   {}",
+        "min-length": 5,
+        "tooltip": false,
+        "on-click": "hyprctl switchxkblayout all next"
     },
 
     "cpu": {
@@ -48,7 +50,7 @@
             "warning": 70,
             "critical": 90
         },
-        "on-click": "swaymsg exec \\$once \\$term_float htop",
+        "on-click": "kitty --class floating_shell htop",
         "tooltip": true
     },
 
@@ -59,7 +61,7 @@
         "tooltip-format": "{temperatureC}°C",
         "format-icons": ["", "", ""],
         "tooltip": true,
-        "on-click": "swaymsg exec \"\\$once \\$term_float watch sensors\""
+        "on-click": "kitty --class floating_shell watch sensors"
     },
 
     "memory": {
@@ -69,7 +71,7 @@
             "warning": 70,
             "critical": 90
         },
-        "on-click": "swaymsg exec \\$once \\$term_float htop",
+        "on-click": "kitty --class floating_shell htop",
         "tooltip": true
     },
 
