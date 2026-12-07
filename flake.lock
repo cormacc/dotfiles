@@ -409,11 +409,11 @@
         "nixpkgs": "nixpkgs_4"
       },
       "locked": {
-        "lastModified": 1796376385,
-        "narHash": "sha256-FXGQvyo31Be1lYFppai/himd5IMIO9Hh6+yQDJRTGks=",
+        "lastModified": 1796675443,
+        "narHash": "sha256-0xDCvkk1R5igbopSGPKDgPbdmYvHdWgtZbNEKqBaLVw=",
         "owner": "cormacc",
         "repo": "nix-babashka",
-        "rev": "65166b91719493043a59bb8ed07cce466e8c0f84",
+        "rev": "ac93488755285d5d88e0c0e8c1d911b8460da1ac",
         "type": "github"
       },
       "original": {
