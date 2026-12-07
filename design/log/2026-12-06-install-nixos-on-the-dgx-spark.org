@@ -96,13 +96,15 @@ Draft. The host does not exist yet. Prior art: branch =spark= (=83b1f54=, 2026-0
 - Upstream changes fast (kernel 6.17 to 7.0 in four months): pin through =flake.lock= and bump deliberately.
 
 * Plan
-** TODO Record the DGX OS state and update the firmware (owner)
+** DONE Record the DGX OS state and update the firmware (owner)
+CLOSED: [2026-12-07 Mon 20:06]
 :PROPERTIES:
 :CUSTOM_ID: b1cee835-6ed8-4274-aaaa-7723bbac056e
 :CREATED: [2026-12-06 Sun 23:18]
 :END:
 :LOGBOOK:
 - Created [2026-12-06 Sun 23:18]
+- State "DONE" from "TODO" [2026-12-07 Mon 20:06]
 :END:
 Acceptance criteria: the firmware versions before and after the update are in * Implementation; the data to keep from DGX OS (model caches, home files) is copied off the Spark, with its destination named in * Implementation; spark.internal resolves from strix. Must not: record a LAN address or MAC here. Upstream README section "Firmware updates".
 
@@ -235,9 +237,13 @@ Acceptance criteria: services.vllm.instances serves the same model on port 8000 
   - Command: =nixos-anywhere --flake .#spark --build-on remote --phases disko,install,reboot -i ~/.ssh/id_ed25519 --target-host root@nixos-usb.internal=; after the cache fix, =--phases install,reboot= on the formatted disk.
 - First boot (2026-12-07 19:03): hostname =spark=, =spark.internal= resolves from strix, root SSH with strix's key works, =systemd-boot= 262.2, Secure Boot off, GB10 with driver 620.70.06, =CoherentGPUMemoryMode= =driver=. =uname -r= reports =7.0.14= (the =-nvidia= suffix is in the store name only, not in =modDirVersion=). The wired link is on the USB adapter (=enu1u1=).
   - =podman-vllm-qwen4= pulls its image at start, and =multi-user.target= waits for it, so =systemctl is-system-running= reports =starting= until the pull ends. GDM is active during the pull.
+- 2026-12-07 20:00, same boot, the cable on the 10 GbE port: =enP7s7= (=r8127=) up at 1000 Mb/s; SSH as =cormacc= with strix's key works; =systemctl --failed= is empty and =is-system-running= reports =running=; =nvidia-smi= lists the GB10 with driver 620.70.06. From strix, =/v1/models= lists =sambit9238/Qwen4-35B-A3B-NVFP4= (=max_model_len= 32768), and a chat completion answers "pong". Not checked yet: the reboot edge case.
 
 ** Home Manager profile (plan task 5, in progress)
-- =homeConfigurations.spark= imports =home-core-linux.nix=, =wayland/wayland.nix=, =wayland/sway/sway.nix= and =agents.nix= with this flake's nixpkgs for aarch64-linux (=mkLinuxPkgs=). It evaluates. Activation on the Spark is not done.
+- =homeConfigurations.spark= imports =home-core-linux.nix=, =wayland/wayland.nix=, =wayland/sway/sway.nix= and =agents.nix= with this flake's nixpkgs for aarch64-linux (=mkLinuxPkgs=). It evaluates.
+- 2026-12-07 19:59, activation on the Spark as =cormacc= (generation 1): =~/dotfiles= is an HTTPS clone of =origin/main= at =3dcbde4=, with the =agents= submodule fetched through =url.https://github.com/.insteadOf=git@github.com:= because the Spark has no GitHub key. =NAME=, =EMAIL= and =GITLAB= came from strix's environment; =EMAIL_OSS= is unset. =home-manager switch --flake .#spark --impure -b backup= built =pi=, installed the local pi extension npm dependencies, registered the =pi-settings= filter and linked both Herdr plugins. =pi= 1.8.0 and =herdr= 0.9.5 run; =systemctl --user --failed= is empty.
+- =ot= fails: =bb= stops with "Could not start dynamically linked executable". The =nix-babashka= input installs the upstream =linux-aarch64-static= asset unpatched, but that asset requests =/lib/ld-linux-aarch64.so.1= and links glibc (=readelf=). The input applies =autoPatchelfHook= on =x86_64-linux= only. Control: the same binary runs through the Nix glibc loader. Of the 91 ELF executables in =~/.nix-profile/bin=, =bb= is the only one with an FHS interpreter.
+- Fix, tested on the Spark and not pushed: in =cormacc/nix-babashka= =nix/bin.nix= (at =bd6cc1f=), apply =autoPatchelfHook= on every Linux platform; the built =babashka= 1.13.231 runs. =babashka-snapshot= fails to build at =bd6cc1f= with a hash mismatch for its aarch64 tarball, which this change does not touch.
 - Dry run from strix: 231 derivations to build, 1135 paths to fetch. The sway layer adds only wrappers and unit files to the builds (=rofi-2.1.1= wraps the cached =rofi-unwrapped=). =pi-1.8.0= builds (no cache). =nodejs-22.23.5= and =nodejs-24.22.3= show as builds, but each is a 0.8 MB wrapper that links the cached =nodejs-slim=, =npm= and =corepack= outputs without a compiler (=stdenv-linux-no-cc=), and cache.nixos.org holds both outputs.
 
 * Validation
