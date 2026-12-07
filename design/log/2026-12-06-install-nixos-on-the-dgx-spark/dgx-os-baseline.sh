@@ -24,7 +24,7 @@ section() { printf '\n===== %s =====\n' "$1"; }
 # Run one probe; record its exit status so that a failed probe is visible.
 probe() {
   printf '$ %s\n' "$*"
-  "$@" 2>&1 | grep -v -i 'serial'
+  "$@" 2>&1 | grep -v -i 'serial' | sed -E 's/MAC\([0-9A-Fa-f]+/MAC(<redacted>/g'
   printf '[exit %s]\n' "${PIPESTATUS[0]}"
 }
 
@@ -47,7 +47,7 @@ probe() {
   probe cat /sys/class/dmi/id/bios_date
   probe cat /sys/class/dmi/id/product_name
 
-  section "Secure Boot and EFI boot order (no -v: verbose paths can hold MACs)"
+  section "Secure Boot and EFI boot order (probe redacts the MAC in PXE paths)"
   probe mokutil --sb-state
   probe efibootmgr
 
@@ -87,9 +87,10 @@ probe() {
     "$HOME/.config"; do
     [ -e "$d" ] && probe du -sh "$d"
   done
-  probe sudo du -xsh /var/lib/docker
+  # -n: fail at once over SSH, where sudo has no terminal for a password.
+  probe sudo -n du -xsh /var/lib/docker
   probe du -xh --max-depth=1 "$HOME"
-  probe sudo du -xh --max-depth=2 /home
+  probe sudo -n du -xh --max-depth=2 /home
   probe docker images --format '{{.Repository}}:{{.Tag}} {{.Size}}'
   probe docker ps -a --format '{{.Names}} {{.Image}} {{.Status}}'
   probe ls "$HOME/.cache/huggingface/hub"

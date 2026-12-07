@@ -82,6 +82,9 @@ Draft. The host does not exist yet. Prior art: branch =spark= (=83b1f54=, 2026-0
   - Dual boot: a custom partition layout, a shared boot loader and a partial =nixos-anywhere= install, for an OS kept mainly for comparison.
 - disko and =nixos-anywhere= install, with the upstream disk layout (settled: user-approved) :: the layout is declarative and the upstream flake tests it with =--vm-test=.
 - Open WebUI stays on strix only (settled: user-directed).
+- Install by kexec from DGX OS over the LAN (settled: user-directed -- over the USB image) :: no USB stick and no console install. Secure Boot goes off first, because the DGX OS lockdown blocks an unsigned kexec. The kexec installer has a standard kernel and no Wi-Fi, so a cable goes on the USB Ethernet adapter (=r8152=); =--build-on remote= builds the aarch64 derivations on the Spark, because strix has no aarch64 emulation (=boot.binfmt.emulatedSystems= is empty). The installer matches the interface by MAC and asks DHCP for the lease that DGX OS had (nixos-images =nix/kexec-installer/restore_routes.py=: =RequestAddress=), so nixos-anywhere targets that address.
+  Rejected:
+  - Upstream USB image: Ethernet works with its NVIDIA kernel, but the install runs from its console, because its sshd refuses root.
 - The Spark, like strix, is a dual-purpose server and workstation: it runs the common desktop with working audio, from the same modules as the other hosts (settled: user-directed) :: =nixos-desktop.nix= holds the system half (sway with =--unsupported-gpu=, GDM, waybar, kitty, ghostty, qtwayland, Bluetooth with blueman, the =ie= keymap, PipeWire with ALSA and PulseAudio compatibility); =nixos-workstation.nix= imports it, so strix and xps15 take it from the same file. The Spark's Home Manager profile imports =wayland/wayland.nix= and =wayland/sway/sway.nix=, as =home.nix= does. Printing, hyprland and the dev tools stay workstation-only. DGX OS 7 is Ubuntu 24.04 (NVIDIA DGX OS 7 User Guide, "Release Guidance"), and DGX Spark forum posts restart =pipewire= and =wireplumber= user units to restore sound, so PipeWire matches the stock audio stack; the baseline script records it.
 - herdr-app is installed on the Spark (settled: user-directed).
 
@@ -196,10 +199,22 @@ Acceptance criteria: services.vllm.instances serves the same model on port 8000 
 
 * Implementation
 ** DGX OS baseline (plan task 1, owner)
-- [[file:2026-12-06-install-nixos-on-the-dgx-spark/dgx-os-baseline.sh]] writes OS, firmware (fwupd, DMI BIOS), GPU, NIC drivers, disks and the sizes of candidate data locations to =~/spark-baseline/= on the Spark. Run it with =before=, update the firmware (=sudo fwupdmgr refresh=, =fwupdmgr get-updates=, =sudo fwupdmgr update=, reboot), then run it with =after=. It prints no IP or MAC address and drops lines that name a serial number; copy only versions and sizes into this record.
-- Firmware before: not yet recorded.
-- Firmware after: not yet recorded.
-- Data rescue destination: not yet named.
+- [[file:2026-12-06-install-nixos-on-the-dgx-spark/dgx-os-baseline.sh]] writes OS, firmware (fwupd, DMI BIOS), GPU, NIC drivers, disks and the sizes of candidate data locations to =~/spark-baseline/= on the Spark. Run it with =before=, update the firmware (=sudo fwupdmgr refresh=, =fwupdmgr get-updates=, =sudo fwupdmgr update=, reboot), then run it with =after=. It prints no IP address, redacts the MAC in EFI PXE boot paths, and drops lines that name a serial number; copy only versions and sizes into this record. Its =sudo= probes use =sudo -n=, so they fail at once over SSH (no password prompt).
+- 2026-12-07 17:43, =before= run over SSH from strix (report in =.tmp/spark-baseline/= on strix and =~/spark-baseline/= on the Spark):
+  - OS: DGX OS 7 (=DGX_SWBUILD_VERSION= 7.2.3; OTA 7.5.0, then OTA 7.6.0 on 2026-12-07 10:08), Ubuntu 24.04.5, kernel =7.0.0-1027-nvidia=, driver 580.196.07, GB10 compute capability 12.1.
+  - The firmware update is already applied: fwupd history shows three LVFS updates installed on 2026-12-07 10:10, with the OTA. =fwupdmgr get-updates= reports no updates, with LVFS metadata 2 hours old.
+  - Firmware before (fwupd history, previous versions): embedded controller =0x03000508=, SoC firmware (UEFI and GPU) =0x02009b0b=, USB-C PD controller =0x00000516=.
+  - Firmware after (current): embedded controller =0x03000d07=, SoC firmware =0x02009e0f=, USB-C PD controller =0x00000519=; BIOS =5.36_0ACUM028= (2026-09-04); NVMe Samsung MZALC4T0HBL1 firmware =NXHB202Q=; UEFI dbx =20230501=.
+  - Secure Boot is on, and the kernel lockdown mode is =integrity=. NixOS boots only with Secure Boot off (upstream README: the unsigned NVIDIA module does not load, and the USB route starts with "Disable Secure Boot"). Lockdown also blocks a kexec of an unsigned image, so the kexec route also needs Secure Boot off first (inference from the lockdown mode; not tested).
+  - Network: the Spark is on Wi-Fi (=mt7925e=); the 10 GbE port (=r8127=, PCI =10ec:8127=) and a USB Ethernet adapter (=r8152=) have no link. The DGX OS =r8169= has no alias for =10ec:8127= (control: it has =10ec:8125=). The NixOS NVIDIA kernel (=linux-7.0.14-nvidia-modules=, fetched from the graham33 Cachix) has =r8127.ko=, =r8152.ko= and =mt7925e.ko=; the spark host has =hardware.enableRedistributableFirmware= true. NixOS has no Wi-Fi credentials, so after the install the Spark has no network until a cable is connected or Wi-Fi is set up at the console.
+  - Audio: PipeWire 1.0.5 with =pipewire-pulse= and WirePlumber 0.4.17 user units active; no PulseAudio daemon; =nvidia-disable-bt-profiles= 25.09-1. ALSA has only the four GPU HDMI outputs.
+  - Disk: one 3.7 TB NVMe (=nvme0n1=: 298 MB ESP, ext4 root, 105 GB used), as the disko layout expects.
+  - Hostname: DGX OS uses =spark-= plus a hardware suffix, and the router registers it under =.internal=; NixOS sets =spark=. =spark.internal= does not resolve yet (control: the DGX OS name resolves).
+- Data on DGX OS (sizes; =/var/lib/docker= and other users' homes need =sudo= and are not measured):
+  - =~/recipes/Qwen3.8-27B-DGX-Spark-RTX-6000= (22 GB): a clone of =MiaAI-Lab/Qwen3.8-27B-DGX-Spark-RTX-6000= with an untracked =install.sh=, and the cache of =unsloth/Qwen3.8-27B-NVFP4= plus a Triton cache in =.cache/=.
+  - Docker: image =vllm/vllm-openai:nightly-aarch64= (20.6 GB, an unpinned nightly) and the stopped container =qwen3.8-27b-nvfp4= that serves that model.
+  - =~/dev/nixos-dgx-spark=: a clean clone of upstream at =f1ebf94=, no local commits or stashes. =~/.ssh= holds only =authorized_keys=. =~/.cache/huggingface= is empty.
+- Data rescue: none (owner, 2026-12-07: no work on DGX OS to keep). The install wipes all of it.
 - 2026-12-07: =spark.internal= does not resolve from strix (control: =strix.internal= resolves).
 
 ** spark host (plan tasks 2 and 3)
@@ -226,9 +241,13 @@ Acceptance criteria: services.vllm.instances serves the same model on port 8000 
   - The upstream USB installer image (=packages.aarch64-linux.usb-image=) substitutes completely (3.6 GiB).
 
 * Open questions
-** OPEN Which installer does nixos-anywhere target?
+** DECIDED Which installer does nixos-anywhere target?
+:PROPERTIES:
+:DECIDED: [2026-12-07 Mon 17:46]
+:END:
+Decision (owner): kexec from DGX OS over the LAN, with nixos-anywhere. See Decisions.
 Two routes; both are untested on a Spark (upstream README marks nixos-anywhere "Experimental").
-- kexec from DGX OS :: no USB stick. The kexec image runs a standard nixpkgs kernel, and the upstream README says the standard kernel "has some issues with networking": if the installer has no working NIC, the install stops with no SSH. The NIC drivers from the baseline script show what DGX OS uses.
+- kexec from DGX OS :: no USB stick. The kexec image runs a standard nixpkgs kernel, and the upstream README says the standard kernel "has some issues with networking": if the installer has no working NIC, the install stops with no SSH. The NIC drivers from the baseline script show what DGX OS uses. Baseline (2026-12-07): DGX OS uses the separate =r8127= driver of the NVIDIA kernel tree for the 10 GbE port, and the Spark is on Wi-Fi, which the kexec image does not configure. A cable on the USB Ethernet adapter (=r8152=, a mainline driver) is the likely network for this route; whether the standard kernel's =r8169= drives the 10 GbE port is not verified, and the upstream module blacklists =r8169= (=modules/dgx-spark.nix=). Secure Boot must be off first (see * Implementation).
 - Upstream USB image (=nix build github:graham33/nixos-dgx-spark#usb-image=, cached) :: NVIDIA kernel, so Ethernet works. Its sshd sets =PermitRootLogin "no"= and the user =nixos= has the password =nixos= and passwordless sudo, so nixos-anywhere cannot log in as root. Run the install from the USB console instead, for example with =disko-install= against =.#spark=, or enable root SSH on the live system first.
 ** OPEN Are the authorized keys and root SSH access right?
 =hosts/spark/authorized_keys= copies strix's trust set (strix's own key plus its four authorized keys). Root takes the same keys (=prohibit-password=). Alternatives: fewer keys, or no root login with a =cormacc= password set at the console and =--sudo= deploys.
