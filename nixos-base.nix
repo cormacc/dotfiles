@@ -2,7 +2,7 @@
 # your system.  Help is available in the configuration.nix(5) man page
 # and in the NixOS manual (accessible by running ‘nixos-help’).
 
-{ config, pkgs, specialArgs, ... }:
+{ config, lib, pkgs, specialArgs, ... }:
 
 let
   caches = import ./lib/nix-caches.nix {
@@ -96,8 +96,9 @@ in
   services.libinput.enable = true;
 
   # enable docker
+  # mkDefault: a host that runs Podman with dockerCompat (spark) turns it off.
   virtualisation.docker = {
-    enable = true;
+    enable = lib.mkDefault true;
 
     # use docker without Root access (Rootless docker)
     # ... though this interferes with running supabase locally
@@ -149,7 +150,8 @@ in
   services.openssh = {
     enable = true;
     settings = {
-      PasswordAuthentication = true;
+      # mkDefault: a host can require keys without mkForce.
+      PasswordAuthentication = lib.mkDefault true;
     };
   };
 
@@ -165,6 +167,7 @@ in
   # this value at the release version of the first install of this system.
   # Before changing this value read the documentation for this option
   # (e.g. man configuration.nix or on https://nixos.org/nixos/options.html).
-  system.stateVersion = "24.05"; # Did you read the comment?
+  # mkDefault: a host installed from a later release sets its own value.
+  system.stateVersion = lib.mkDefault "24.05"; # Did you read the comment?
 
 }

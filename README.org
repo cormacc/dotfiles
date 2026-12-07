@@ -52,6 +52,7 @@ fresh machine.
     - [[#install-nixos][Install NixOS]]
     - [[#amend-nixos-config-to-allow-flakes-install-git-etc][Amend NixOS config to allow flakes, install git etc.]]
     - [[#integrate-host-hardware-configuration-and-apply-nixos-config-from-flake][Integrate host hardware configuration and apply NixOS config from flake]]
+    - [[#the-spark-host-dgx-spark][The spark host (DGX Spark)]]
   - [[#macos-nix-darwin][macOS (nix-darwin)]]
   - [[#setup-your-home-environment][Setup your home environment]]
     - [[#set-git-name-and-e-mail][Set Git name and e-mail]]
@@ -75,7 +76,7 @@ Formerly managed using the [[https://github.com/cormacc/dotmodule][dotmodule]] g
 
 The flake covers three deployment shapes:
 - *Home Manager* (standalone) on Arch / hybrid Linux installs and on macOS via nix-darwin -- this is the primary daily-driver path.
-- *NixOS* system configurations for (=xps15=, =strix=, =t580=); the homelab hosts live in the homelab repository. =xps15= is the canonical pattern (system config + standalone home-manager applied separately).
+- *NixOS* system configurations for (=xps15=, =strix=, =t580=, =spark=); the homelab hosts live in the homelab repository. =xps15= is the canonical pattern (system config + standalone home-manager applied separately).
 - *nix-darwin* system configuration for =Cormacs-MacBook-Air= (with home-manager included as a darwin module).
 
 The golden path for development machines is currently Arch Linux + nix + home-manager rather than full NixOS, due to difficulties packaging some toolchains required for embedded development, specifically:
@@ -88,15 +89,15 @@ Progress on the Microchip side lives in the [[https://github.com/cormacc/nix-mic
 
 ** Flake outputs
 [[./flake.nix]] defines four output groups:
-- =nixosConfigurations= -- one per host: =xps15=, =strix=, =t580=. The homelab hosts are in the homelab repository (see [[*The homelab repository]]).
-- =homeConfigurations= -- =default= (full Linux workstation, imports [[./home.nix]]) and =minimal= (server / WSL, imports [[./home-core-linux.nix]]).
+- =nixosConfigurations= -- one per host: =xps15=, =strix=, =t580=, =spark= (DGX Spark, aarch64-linux; see [[*The spark host (DGX Spark)]]). The homelab hosts are in the homelab repository (see [[*The homelab repository]]).
+- =homeConfigurations= -- =default= (full Linux workstation, imports [[./home.nix]]), =minimal= (server / WSL, imports [[./home-core-linux.nix]]) and =spark= (aarch64-linux: [[./home-core-linux.nix]], the sway layer [[./wayland/wayland.nix]] and [[./wayland/sway/sway.nix]], and [[./agents.nix]]).
 - =darwinConfigurations."Cormacs-MacBook-Air"= -- macOS system config with home-manager bundled as a darwin module.
 - =nixosModules= -- =base= ([[./nixos-base.nix]]) and =boot-default= ([[./nixos-boot-default.nix]]), shared with the homelab repository.
 
  =allowUnfree = true= is set globally; =--impure= is required on all builds (the flake reads identity env vars).
 
 ** NixOS module layering
-[[./nixos-workstation.nix]] imports [[./nixos-base.nix]] and adds workstation concerns (audio, display, sway, hyprland). Host-specific configs live in =hosts/<hostname>/=. Optional mixins:
+[[./nixos-workstation.nix]] imports [[./nixos-base.nix]] and [[./nixos-desktop.nix]] and adds workstation concerns (printing, hyprland, dev tools). [[./nixos-desktop.nix]] is the common desktop (sway, GDM, waybar, terminals, PipeWire audio, Bluetooth); the =spark= host imports it without the workstation profile. Host-specific configs live in =hosts/<hostname>/=. Optional mixins:
 - [[./nixos-nvidia.nix]] -- GPU drivers (set =dotfiles.nvidia.legacy = true= for pre-Turing cards)
 - [[./nixos-gaming.nix]] -- Steam and gaming packages
 - [[./nixos-boot-default.nix]] -- standard systemd-boot setup
@@ -329,6 +330,40 @@ For a brand new host:
    #+end_src
 
 After the first successful apply, the =nos= shell alias (defined in [[./home-core.nix]]) auto-detects the hostname for subsequent rebuilds.
+
+*** The spark host (DGX Spark)
+The NVIDIA DGX Spark (GB10, aarch64-linux) is a LAN inference host. It does not follow the steps above: [[./hosts/spark/disk-config.nix]] is a disko layout, so =nixos-anywhere= partitions the whole NVMe and installs in one step. The host imports [[./nixos-base.nix]], [[./nixos-boot-default.nix]] and the upstream =nixosModules.dgx-spark= from [[https://github.com/graham33/nixos-dgx-spark][graham33/nixos-dgx-spark]] (NVIDIA kernel and driver, CUDA, Podman, fwupd, DGX Dashboard on localhost:11000).
+
+- Nixpkgs :: =nixosConfigurations.spark= is built with the =dgx-spark= input's nixpkgs, not this flake's. The graham33 Cachix and the upstream fixes overlay are built against that pin. The =spark= Home Manager profile uses this flake's nixpkgs.
+- Caches :: the host adds the graham33 Cachix and the Flox CUDA cache to =nix.settings.substituters=, which =nixos-anywhere= copies to the installer.
+- Desktop :: the common desktop ([[./nixos-desktop.nix]]: sway, PipeWire audio and Bluetooth). Like strix, the Spark is a dual-purpose server and workstation. Its Home Manager profile adds the same sway layer as =default=, and =agents.nix= (herdr-app included).
+- Docker :: off. The upstream module enables Podman with =dockerCompat=, which cannot coexist with Docker.
+- SSH :: key-only, for =cormacc= and =root=, from [[./hosts/spark/authorized_keys]].
+- Model server :: [[./hosts/spark/vllm-qwen4-container.nix]] runs vLLM's =qwen4= image under Podman with the OpenAI-compatible API on TCP 8000, open on the LAN. Model downloads and compile caches are in =/var/lib/vllm-qwen4/cache=.
+- Firmware :: only DGX OS boots from the factory firmware. Update the firmware from DGX OS before the install; after it, use =fwupdmgr get-updates= and =fwupdmgr update= on NixOS.
+
+Check that the host evaluates, and that the kernel and driver substitute (strix cannot build aarch64-linux derivations, so only the dry run is useful there):
+#+begin_src shell
+  nix eval --impure --raw '.#nixosConfigurations.spark.config.system.build.toplevel.drvPath'
+  nix build --impure --dry-run '.#nixosConfigurations.spark.config.system.build.toplevel' \
+    --option extra-substituters 'https://graham33.cachix.org https://cache.flox.dev' \
+    --option extra-trusted-public-keys 'graham33.cachix.org-1:DqH72VpwSrACa3+L9eqh4bixjWx9IQUaxQtRh4gtkX8= flox-cache-public-1:7F4OyH7ZCnFhcze3fJdfyXYLQw/aV7GEed86nQ7IsOs='
+#+end_src
+
+Install from strix, with the build on the Spark (this wipes the NVMe):
+#+begin_src shell
+  nix run github:nix-community/nixos-anywhere -- --flake '.#spark' --build-on remote --target-host root@<installer-address>
+#+end_src
+
+Deploy later changes from strix, or run =nos= on the Spark itself:
+#+begin_src shell
+  nixos-rebuild switch --flake '.#spark' --impure --build-host root@spark.internal --target-host root@spark.internal
+#+end_src
+
+Apply the Home Manager profile on the Spark, as =cormacc=, from a clone at =~/dotfiles= with the =agents= submodule initialised:
+#+begin_src shell
+  home-manager switch --flake '.#spark' --impure -b backup
+#+end_src
 
 ** macOS (nix-darwin)
 Install Nix using the [[https://zero-to-nix.com/start/install][Determinate Systems installer]] as per the non-NixOS section.

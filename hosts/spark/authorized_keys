@@ -1,0 +1,15 @@
+# Keys that may log in to the Spark as cormacc (and as root, for
+# nixos-rebuild --target-host deploys). Copied from strix on 2026-12-07:
+# strix's own ~/.ssh/id_ed25519.pub, then the entries of strix's
+# ~/.ssh/authorized_keys, so the Spark trusts the same clients as strix.
+# Comments are stripped because some carry e-mail addresses.
+# strix: id_ed25519.pub
+ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKkRZCiWH2pH29rpoiWTr9fvwOzJlU7m0hPVpKFtQUqg
+# strix: authorized_keys entry 1
+ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDeHqtqXKo3y2n7+NxubMZk+9hTks+CIMkHlVPc4Tkj/
+# strix: authorized_keys entry 2
+ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAaIl8Ox6zGGnlx03tZS/gb7m9dyGfrjYXXIY+HdibMC
+# strix: authorized_keys entry 3
+ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIOPsCYpcZ6dH8C7iK1iHg2KeHe7veIILneLLWreWbnQ
+# strix: authorized_keys entry 4
+ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMfcfQ/6+c4oP8u8wMlMiTHRYJJi/nmVFSfCuF/6+kFy

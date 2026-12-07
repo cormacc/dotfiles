@@ -51,6 +51,11 @@
     nur.url  = "github:nix-community/NUR";
     nix-amd-ai.url = "github:noamsto/nix-amd-ai";
     codex-desktop.url = "github:ilysenko/codex-desktop-linux";
+    # DGX Spark (GB10, aarch64-linux) hardware module: NVIDIA kernel and
+    # driver, CUDA config, Podman, DGX Dashboard, vLLM module. No follows: the
+    # spark host is evaluated with this input's own nixpkgs, which the
+    # graham33 Cachix is built against; see nixosConfigurations.spark.
+    dgx-spark.url = "github:graham33/nixos-dgx-spark";
 
     # Upstream pi flake. No binary cache: the overlay builds from source with
     # `final.callPackage`, so following our nixpkgs costs nothing.
@@ -128,13 +133,16 @@
         nix-herdr-app.overlays.default
       ];
       # pkgs = nixpkgs.legacyPackages.${system};
-      pkgs = import nixpkgs {
-        inherit system;
+      # One overlaid package set per Linux system: x86_64 for the workstation
+      # profiles, aarch64 for the DGX Spark's Home Manager profile.
+      mkLinuxPkgs = sys: import nixpkgs {
+        system = sys;
         config = {
           allowUnfree = true;
         };
         overlays = linuxOverlays;
       };
+      pkgs = mkLinuxPkgs system;
     in {
       # Local packages (pkgs/<name>/default.nix) exposed as flake outputs so
       # they can be built directly, e.g. `nix build .#<name> --impure`. This is
@@ -187,6 +195,32 @@
             ./nixos-gaming.nix
           ];
         };
+        # NVIDIA DGX Spark (GB10, aarch64-linux) -- LAN inference host,
+        # installed with nixos-anywhere from the disko layout.
+        #
+        # Evaluated with dgx-spark's nixpkgs, not ours: a NixOS module takes
+        # its packages from the importing system's package set, the upstream
+        # module and its fixes overlay (vLLM, CUDA, the NVIDIA kernel) are
+        # built and cached against that pin, and branch spark (83b1f54) found
+        # aarch64 vLLM broken under cudaSupport in our pin. Do not inject our package set with
+        # nixpkgs.pkgs: it discards the module's nixpkgs.config (cudaSupport)
+        # and overlays. disko also comes from dgx-spark's inputs, which pin it
+        # to the same nixpkgs.
+        spark = inputs.dgx-spark.inputs.nixpkgs.lib.nixosSystem {
+          specialArgs = {
+            inherit inputs;
+            hostName = "spark";
+          };
+          modules = [
+            inputs.dgx-spark.inputs.disko.nixosModules.disko
+            inputs.dgx-spark.nixosModules.dgx-spark
+            ./hosts/spark/disk-config.nix
+            ./hosts/spark/hardware-configuration.nix
+            ./hosts/spark/nixos-configuration.nix
+            ./nixos-base.nix
+            ./nixos-boot-default.nix
+          ];
+        };
         t580 = nixpkgs.lib.nixosSystem {
           specialArgs = { hostName = "t580"; };
           modules = [
@@ -225,6 +259,25 @@
           extraSpecialArgs = {
             cfgName = "minimal";
             inherit inputs system; };
+        };
+        # DGX Spark: the core profile, the common sway desktop (for local
+        # debugging) and the agent harnesses, on our nixpkgs for aarch64-linux
+        # (the dgx-spark pin is for the NixOS host only). No editor, dev or
+        # desktop-application layers. `cfgName` must match the attribute: the
+        # `hms` alias builds `~/dotfiles#<cfgName>`.
+        spark = home-manager.lib.homeManagerConfiguration {
+          pkgs = mkLinuxPkgs "aarch64-linux";
+          modules = [
+            ./home-core-linux.nix
+            ./wayland/wayland.nix
+            ./wayland/sway/sway.nix
+            ./agents.nix
+          ];
+          extraSpecialArgs = {
+            cfgName = "spark";
+            inherit inputs;
+            system = "aarch64-linux";
+          };
         };
       };
 

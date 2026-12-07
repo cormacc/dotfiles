@@ -1,0 +1,65 @@
+# NVIDIA DGX Spark (GB10, aarch64-linux): a LAN inference host.
+#
+# Shares nixos-base.nix (user, locale, nix settings, GC, MooseFS, SSH) with
+# the other hosts. The GPU, the NVIDIA kernel and driver, CUDA, Podman, fwupd
+# and the DGX Dashboard come from the upstream hardware.dgx-spark module
+# (github:graham33/nixos-dgx-spark). flake.nix evaluates this host with that
+# flake's nixpkgs, not ours; see the comment on nixosConfigurations.spark.
+{ inputs, ... }:
+
+{
+  imports = [
+    # The common desktop (sway, audio): the Spark is also a workstation.
+    ../../nixos-desktop.nix
+    ./vllm-qwen4-container.nix
+  ];
+
+  hardware.dgx-spark.enable = true;
+
+  # The module sets nixpkgs.config.cudaSupport but does not apply upstream's
+  # fixes overlay, which the graham33 cache is built with. Among other things
+  # it caps the vLLM build's CUDA targets and parallel jobs, without which a
+  # source build of vLLM runs for many hours or is OOM-killed on the Spark.
+  nixpkgs.overlays = [ inputs.dgx-spark.overlays.fixes ];
+
+  # graham33 Cachix (the NVIDIA kernel, driver and upstream packages, built
+  # against the dgx-spark nixpkgs pin) and the Flox CUDA cache. These merge
+  # into the substituters list from nixos-base.nix, not into
+  # extra-substituters, because nixos-anywhere copies only
+  # nix.settings.substituters and trusted-public-keys to the installer:
+  # without them there, the install builds the kernel and driver from source.
+  # The upstream module also adds Flox as an extra substituter.
+  nix.settings = {
+    substituters = [
+      "https://graham33.cachix.org"
+      "https://cache.flox.dev"
+    ];
+    trusted-public-keys = [
+      "graham33.cachix.org-1:DqH72VpwSrACa3+L9eqh4bixjWx9IQUaxQtRh4gtkX8="
+      "flox-cache-public-1:7F4OyH7ZCnFhcze3fJdfyXYLQw/aV7GEed86nQ7IsOs="
+    ];
+  };
+
+  # The module enables Podman with dockerCompat and dockerSocket, which
+  # nixpkgs asserts cannot coexist with Docker. nixos-base.nix sets Docker
+  # with mkDefault, so a plain false wins.
+  virtualisation.docker.enable = false;
+
+  # Key-only SSH. Root takes the same keys so that strix can deploy with
+  # `nixos-rebuild --target-host root@spark.internal` and set the cormacc
+  # password after nixos-anywhere, which sets no passwords.
+  services.openssh.settings = {
+    PasswordAuthentication = false;
+    KbdInteractiveAuthentication = false;
+    PermitRootLogin = "prohibit-password";
+  };
+  users.users.cormacc.openssh.authorizedKeys.keyFiles = [ ./authorized_keys ];
+  users.users.root.openssh.authorizedKeys.keyFiles = [ ./authorized_keys ];
+
+  # herdr-core (Home Manager) runs as a user unit; linger keeps remote
+  # herdr-app sessions alive after SSH logout, as on strix.
+  users.users.cormacc.linger = true;
+
+  # Fresh install from the dgx-spark nixpkgs pin. Do not change after install.
+  system.stateVersion = "27.05";
+}

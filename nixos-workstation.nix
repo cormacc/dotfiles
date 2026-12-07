@@ -31,6 +31,7 @@ in
 {
   imports = [
     ./nixos-base.nix
+    ./nixos-desktop.nix
   ];
 
   # flake.nix applies linuxOverlays only to the Home Manager pkgs set; NixOS
@@ -48,26 +49,6 @@ in
   #This is to allow maestral (dropbox sync client) to work with the nasty Neuromod dropbox mess
   boot.kernel.sysctl."fs.inotify.max_user_watches" = 1048576;
 
-  # Keyboard and mouse
-  services.xserver.xkb = {
-    layout = "ie";
-    variant = "";
-  };
-
-  # Audio
-  services.pulseaudio.enable = false;
-  security.rtkit.enable = true;
-  services.pipewire = {
-    enable = true;
-    alsa.enable = true;
-    alsa.support32Bit = true;
-    pulse.enable = true;
-    # No jack.enable: it is deprecated because it sets a global
-    # LD_LIBRARY_PATH. A JACK client links pipewire.jack itself (see
-    # desktop/audio.nix) or runs under `pw-jack`.
-  };
-
-  services.blueman.enable = true;
   services.printing.enable = true;
 
   # Laptop bits
@@ -75,11 +56,7 @@ in
   # This conflicts with services.power-profiles.daemon.enable... which appears to be true by default
   # services.tlp.enable = true;
 
-  # Enable OpenGL
-  # ... on unstable
-  hardware.graphics = {
-    enable = true;
-  };
+  # OpenGL: hardware.graphics.enable is in nixos-desktop.nix.
   # ... on 24.05
   # hardware.opengl = {
   #   enable = true;
@@ -87,11 +64,7 @@ in
   #   # driSupport32Bit = true;
   # };
 
-  # Display manager etc.
-  services.xserver.enable = true;
-  services.displayManager.gdm.enable = true;
-  services.gnome.gnome-keyring.enable = true;
-
+  # The display manager, sway and audio are in nixos-desktop.nix.
 
   # Desktop environments
   # services.desktopManager.gnome.enable = true;
@@ -128,28 +101,6 @@ in
     pkg: pkgs.lib.getName pkg == "segger-jlink-qt4";
   nixpkgs.config.segger-jlink.acceptLicense = true;
 
-  # Required to install sway via home-manager
-  # ... but we're installing via nixos
-  #security.polkit.enable = true;
-
-  programs.sway = {
-    enable = true;
-    wrapperFeatures.gtk = true;
-    extraOptions = [
-      "--unsupported-gpu"
-    ];
-    extraSessionCommands = ''
-    # SDL
-    export SDL_VIDEODRIVER=wayland
-    # QT (needs qt5.qtwayland in systemPackages):
-    export QT_QPA_PLATFORM=wayland-egl
-    export QT_WAYLAND_DISABLE_WINDOWDECORATION="1"
-    # Fix for some Java AWT applications (e.g. Android Studio),
-    # use this if they aren't displayed properly:
-    export _JAVA_AWT_WM_NONREPARENTING=1
-    '';
-  };
-
   programs.hyprland = {
     enable = true;
     withUWSM = true;
@@ -171,11 +122,6 @@ in
   environment.variables.VISUAL = "emacsclient --alternate-editor= -c";
 
   environment.systemPackages = with pkgs; [
-    waybar
-    # Install GPU accelerated terminals at os level
-    kitty
-    ghostty
-    # ... kitty is the default terminal; foot is still installed via home-manager for the pi term extension
     # Install system python at OS level...
     # ... this keeps home-manager config compatible with Arch linux package management
     python3
@@ -188,7 +134,6 @@ in
     # Virtual machines etc.
     qemu SDL2
 
-    qt5.qtwayland
     # segger-jlink
     openocd
   ];

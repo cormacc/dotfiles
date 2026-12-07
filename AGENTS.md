@@ -38,6 +38,17 @@ aliases, provisioning, and required submodule bootstraps.
   `inputs.nix-amd-ai.nixosModules.default` for XRT/XDNA/Lemonade/ROCm/
   Vulkan. **Do not** add `nix-amd-ai.inputs.nixpkgs.follows` — closure
   hashes must match nix-amd-ai's Cachix.
+- **`spark` host (DGX Spark / GB10, aarch64-linux)** is evaluated with
+  `inputs.dgx-spark.inputs.nixpkgs.lib.nixosSystem`, not our `nixpkgs`.
+  The upstream module, its `overlays.fixes` and the graham33 Cachix are
+  built against that pin, and a NixOS module takes its packages from the
+  importing system's package set. **Do not** add
+  `dgx-spark.inputs.nixpkgs.follows`, and do not inject our package set
+  with `nixpkgs.pkgs` (it discards the module's `cudaSupport` and
+  overlays). `homeConfigurations.spark` uses our nixpkgs. Shared modules
+  must stay evaluable on aarch64-linux: `nixos-base.nix` and
+  `nixos-desktop.nix` are in the host, and a change there needs the `spark`
+  drvPath check too.
 
 ## Local packages (`pkgs/`)
 

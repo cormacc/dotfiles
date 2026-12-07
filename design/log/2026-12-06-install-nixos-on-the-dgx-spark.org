@@ -4,6 +4,7 @@
 #+SETUPFILE: ../../TASKS.setup.org
 #+STATUS: Accepted
 #+SPEC: [[proj:nixos-base.nix]]
+#+SESSION: pi:01a24dd0-1ad2-77c8-ab00-2a10b4bf8f61 strix [2026-12-07 Mon 00:03]
 
 * Intent
 Replace stock DGX OS on the NVIDIA DGX Spark (GB10, aarch64) with a NixOS host built on =graham33/nixos-dgx-spark=, managed in the same way as =strix=, so that the agent harnesses can use it as a second LAN inference server and the owner can experiment with the platform features that the upstream flake exposes.
@@ -19,7 +20,8 @@ Draft. The host does not exist yet. Prior art: branch =spark= (=83b1f54=, 2026-0
 - The shared base module (=nixos-base.nix=), with =virtualisation.docker.enable= changed to =lib.mkDefault= so that the Spark can turn Docker off.
 - One resident model, Qwen4-35B-A3B, served by vLLM with the OpenAI-compatible API on TCP 8000, open on the LAN: first from the vLLM =qwen4= container through Podman, later from the upstream =services.vllm.instances= module.
 - Harness access in both directions: an OpenAI-compatible =spark= provider in the shared pi =models.json= (=agents= submodule, =cormacc/dotagents=), which every host with =agents.nix= links, so pi on any machine reaches the subscriptions, strix (=lemonade=) and the Spark (=spark=).
-- A headless Home Manager profile for the Spark, with =agents.nix= so that the agent harnesses also run on the Spark.
+- A Home Manager profile for the Spark, with =agents.nix= (herdr-app included) so that the agent harnesses also run on the Spark, and the common sway desktop for local debugging.
+- A shared NixOS module =nixos-desktop.nix= for the common desktop (sway and PipeWire audio), imported by =nixos-workstation.nix= (strix, xps15, t580) and by the Spark.
 - The owner-run install: firmware update and data rescue on DGX OS, then the NixOS install.
 - =README.org= and =AGENTS.md= entries for the host.
 *** Out of scope
@@ -42,6 +44,9 @@ Draft. The host does not exist yet. Prior art: branch =spark= (=83b1f54=, 2026-0
 - [ ] pi on strix completes a one-line prompt through the =spark= provider.
 - [ ] pi on the Spark completes a one-line prompt through the =lemonade= provider, served by strix.
 - [ ] Home Manager activates the Spark profile as =cormacc=.
+- [ ] A sway session starts from the GDM login at the Spark's display, with waybar and a terminal.
+- [ ] =pactl info= in the Spark's sway session names PipeWire as the server, and =speaker-test= plays through the HDMI output.
+- [ ] A Bluetooth headset pairs with the Spark through blueman and plays audio. (DGX OS gates Bluetooth audio on the Spark with its =nvidia-disable-bt-profiles= package, according to an NVIDIA forum reply; NixOS has no such package.)
 *** Edge cases
 - [ ] After a reboot, the vLLM instance serves again without manual action.
 - [ ] The Spark boots and serves when MooseFS is unavailable (the base mount is =nofail=).
@@ -77,6 +82,8 @@ Draft. The host does not exist yet. Prior art: branch =spark= (=83b1f54=, 2026-0
   - Dual boot: a custom partition layout, a shared boot loader and a partial =nixos-anywhere= install, for an OS kept mainly for comparison.
 - disko and =nixos-anywhere= install, with the upstream disk layout (settled: user-approved) :: the layout is declarative and the upstream flake tests it with =--vm-test=.
 - Open WebUI stays on strix only (settled: user-directed).
+- The Spark, like strix, is a dual-purpose server and workstation: it runs the common desktop with working audio, from the same modules as the other hosts (settled: user-directed) :: =nixos-desktop.nix= holds the system half (sway with =--unsupported-gpu=, GDM, waybar, kitty, ghostty, qtwayland, Bluetooth with blueman, the =ie= keymap, PipeWire with ALSA and PulseAudio compatibility); =nixos-workstation.nix= imports it, so strix and xps15 take it from the same file. The Spark's Home Manager profile imports =wayland/wayland.nix= and =wayland/sway/sway.nix=, as =home.nix= does. Printing, hyprland and the dev tools stay workstation-only. DGX OS 7 is Ubuntu 24.04 (NVIDIA DGX OS 7 User Guide, "Release Guidance"), and DGX Spark forum posts restart =pipewire= and =wireplumber= user units to restore sound, so PipeWire matches the stock audio stack; the baseline script records it.
+- herdr-app is installed on the Spark (settled: user-directed).
 
 ** Risks
 - The NVIDIA kernel, the driver or vLLM miss the caches and build from source on the GB10 for hours: check substitution with a dry-run build before the install.
@@ -96,24 +103,32 @@ Draft. The host does not exist yet. Prior art: branch =spark= (=83b1f54=, 2026-0
 :END:
 Acceptance criteria: the firmware versions before and after the update are in * Implementation; the data to keep from DGX OS (model caches, home files) is copied off the Spark, with its destination named in * Implementation; spark.internal resolves from strix. Must not: record a LAN address or MAC here. Upstream README section "Firmware updates".
 
-** TODO Add the spark host profile with the upstream module and disko layout
+** DONE Add the spark host profile with the upstream module and disko layout
+CLOSED: [2026-12-07 Mon 00:17]
 :PROPERTIES:
 :CUSTOM_ID: b338c5e4-c9d2-44fc-89aa-2b7a34b79db5
 :CREATED: [2026-12-06 Sun 23:18]
+:STARTED: [2026-12-07 Mon 00:07]
 :END:
 :LOGBOOK:
 - Created [2026-12-06 Sun 23:18]
+- State "STARTED" from "TODO" [2026-12-07 Mon 00:07]
+- State "DONE" from "STARTED" [2026-12-07 Mon 00:17]
 :END:
 Acceptance criteria: nixosConfigurations.spark evaluates; it imports nixosModules.dgx-spark and nixos-base.nix; nixos-base.nix sets virtualisation.docker.enable with lib.mkDefault, and the spark host sets it false without mkForce; Docker is off and Podman on; SSH is key-only; a dry-run build shows the kernel, the NVIDIA driver and vLLM as substitutable. Must not: change the drvPath of strix, xps15, t580 or the homelab nas (check nas with --override-input dotfiles ~/dotfiles). Salvage from 83b1f54:hosts/spark/nixos-configuration.nix.
 
-** TODO Serve Qwen4-35B-A3B from the vLLM qwen4 container through Podman
+** DONE Serve Qwen4-35B-A3B from the vLLM qwen4 container through Podman
+CLOSED: [2026-12-07 Mon 00:17]
 :PROPERTIES:
 :CUSTOM_ID: ddc41291-14ff-43cf-abaa-0671592adfe2
 :CREATED: [2026-12-06 Sun 23:18]
 :BLOCKED-BY: task:b338c5e4-c9d2-44fc-89aa-2b7a34b79db5
+:STARTED: [2026-12-07 Mon 00:11]
 :END:
 :LOGBOOK:
 - Created [2026-12-06 Sun 23:18]
+- State "STARTED" from "TODO" [2026-12-07 Mon 00:11]
+- State "DONE" from "STARTED" [2026-12-07 Mon 00:17]
 :END:
 Acceptance criteria: a virtualisation.oci-containers unit with the podman backend runs vllm/vllm-openai:qwen4-arm64-cu132, pinned by digest, with the GPU through CDI (nvidia.com/gpu=all); it starts at boot and serves the OpenAI-compatible API on port 8000; it serves sambit9238/Qwen4-35B-A3B-NVFP4; the serve arguments include --trust-remote-code, --kv-cache-dtype fp8, --enable-auto-tool-choice, --tool-call-parser qwen4 and --reasoning-parser qwen4; the Hugging Face cache is a host volume that survives a container replacement; TCP 8000 is open in the firewall; port 11000 is not. Recipe on a DGX Spark: model card sambit9238/Qwen4-35B-A3B-NVFP4.
 
@@ -129,16 +144,18 @@ Acceptance criteria: a virtualisation.oci-containers unit with the podman backen
 :END:
 Acceptance criteria: the Spark boots the NixOS system; uname -r reports the -nvidia kernel; nvidia-smi lists the GB10; key-based SSH as cormacc works; systemctl --failed is empty; /v1/models answers from strix. Owner executes: OS install.
 
-** TODO Add the headless Home Manager profile with the agent tools for the Spark
+** STARTED Add the Home Manager profile with the agent tools and the sway desktop for the Spark
 :PROPERTIES:
 :CUSTOM_ID: be17b27b-02b6-48cb-8503-1317366b624d
 :CREATED: [2026-12-06 Sun 23:18]
 :BLOCKED-BY: task:b8dabc6f-2e8f-4e44-8cf8-d0ae4c13ddf4
+:STARTED: [2026-12-07 Mon 00:15]
 :END:
 :LOGBOOK:
 - Created [2026-12-06 Sun 23:18]
+- State "STARTED" from "TODO" [2026-12-07 Mon 00:15]
 :END:
-Acceptance criteria: homeConfigurations.spark imports home-core-linux.nix and agents.nix, built with an aarch64-linux package set; home-manager switch activates it on the Spark as cormacc; pi, herdr and ot run on the Spark; pi on the Spark completes a one-line prompt through the spark provider and, after one /login with the URL http://strix.internal:13305, through the lemonade provider. Must not: pull the desktop, editor or dev layers of home.nix. agents.nix packages (pi, claude-code, herdr, herdr-core, herdr-app, typescript-language-server, jq) report meta.available on aarch64-linux (checked 2026-12-06); building them is not yet checked. herdr-app is the desktop app: consider leaving it out on a headless host.
+Acceptance criteria: homeConfigurations.spark imports home-core-linux.nix, wayland/wayland.nix, wayland/sway/sway.nix and agents.nix, built with an aarch64-linux package set; home-manager switch activates it on the Spark as cormacc; pi, herdr and ot run on the Spark; pi on the Spark completes a one-line prompt through the spark provider and, after one /login with the URL http://strix.internal:13305, through the lemonade provider; a sway session starts from GDM with the shared config. Must not: pull the editor, dev, desktop-application (desktop/*), hyprland or nmd layers of home.nix.
 
 ** TODO Add the spark provider to the shared pi configuration
 :PROPERTIES:
@@ -151,14 +168,18 @@ Acceptance criteria: homeConfigurations.spark imports home-core-linux.nix and ag
 :END:
 Acceptance criteria: pi on strix completes a one-line prompt with the spark provider; the lemonade provider and the subscriptions still work on strix; the same models.json is live-linked on the Spark. File: agents/pi/models.json in the agents submodule (cormacc/dotagents), then a submodule bump here. Must not: put a LAN address in either repository; use the hostname.
 
-** TODO Document the spark host in README.org and AGENTS.md
+** DONE Document the spark host in README.org and AGENTS.md
+CLOSED: [2026-12-07 Mon 00:17]
 :PROPERTIES:
 :CUSTOM_ID: 36c2a5e6-5538-4929-8e3b-8d17572bba95
 :CREATED: [2026-12-06 Sun 23:18]
 :BLOCKED-BY: task:b338c5e4-c9d2-44fc-89aa-2b7a34b79db5
+:STARTED: [2026-12-07 Mon 00:16]
 :END:
 :LOGBOOK:
 - Created [2026-12-06 Sun 23:18]
+- State "STARTED" from "TODO" [2026-12-07 Mon 00:16]
+- State "DONE" from "STARTED" [2026-12-07 Mon 00:17]
 :END:
 Acceptance criteria: README.org lists the spark host and its build and deploy commands; AGENTS.md states why spark uses the dgx-spark nixpkgs and must not follow ours.
 
@@ -174,8 +195,48 @@ Acceptance criteria: README.org lists the spark host and its build and deploy co
 Acceptance criteria: services.vllm.instances serves the same model on port 8000 from the nixpkgs vLLM; the container unit and its image are removed; pi prompts through the spark provider still complete. Start when the vLLM in the dgx-spark nixpkgs pin lists qwen4_moe among its supported architectures.
 
 * Implementation
+** DGX OS baseline (plan task 1, owner)
+- [[file:2026-12-06-install-nixos-on-the-dgx-spark/dgx-os-baseline.sh]] writes OS, firmware (fwupd, DMI BIOS), GPU, NIC drivers, disks and the sizes of candidate data locations to =~/spark-baseline/= on the Spark. Run it with =before=, update the firmware (=sudo fwupdmgr refresh=, =fwupdmgr get-updates=, =sudo fwupdmgr update=, reboot), then run it with =after=. It prints no IP or MAC address and drops lines that name a serial number; copy only versions and sizes into this record.
+- Firmware before: not yet recorded.
+- Firmware after: not yet recorded.
+- Data rescue destination: not yet named.
+- 2026-12-07: =spark.internal= does not resolve from strix (control: =strix.internal= resolves).
+
+** spark host (plan tasks 2 and 3)
+- =flake.nix= adds the =dgx-spark= input (locked at =0ed360c=, 2026-12-06; its nixpkgs =1a2907d=, release 27.05) and =nixosConfigurations.spark=, built with =inputs.dgx-spark.inputs.nixpkgs.lib.nixosSystem=. disko comes from =inputs.dgx-spark.inputs.disko=, so the flake has no separate disko input.
+- =hosts/spark/=: =disk-config.nix= (copy of the upstream disko layout: 512M ESP, 2G swap, ext4 root on =/dev/nvme0n1=), =hardware-configuration.nix= (upstream template initrd modules), =nixos-configuration.nix=, =vllm-qwen4-container.nix=, =authorized_keys=.
+- =nixos-base.nix= sets three values with =lib.mkDefault=: =virtualisation.docker.enable=, =services.openssh.settings.PasswordAuthentication= and =system.stateVersion=. The spark host sets them to false, false and ="27.05"= without =mkForce=.
+- SSH: key-only. =cormacc= and =root= take =hosts/spark/authorized_keys=, which holds strix's =id_ed25519.pub= and the four keys of strix's =~/.ssh/authorized_keys=, comments stripped. =PermitRootLogin = "prohibit-password"= lets strix deploy with =--target-host root@spark.internal= and set the =cormacc= password after the install, because nixos-anywhere sets no passwords.
+- Caches: the host merges the graham33 Cachix and the Flox cache into =nix.settings.substituters=, not =extra-substituters=: nixos-anywhere copies only =substituters= and =trusted-public-keys= to the installer (=src/nixos-anywhere.sh= at =58bdb57=, "Get substituters from the machine").
+- Container unit =podman-vllm-qwen4=: image =docker.io/vllm/vllm-openai@sha256:d835af2c...= (tag =qwen4-arm64-cu132=, arm64, built 2026-12-03, vLLM commit =f247de72=), model revision =0488090=, host networking, CDI device =nvidia.com/gpu=all=, ordered after =nvidia-container-toolkit-cdi-generator=, cache volume =/var/lib/vllm-qwen4/cache= on =/root/.cache=. Serve arguments follow the model card section "Usage (vLLM)", plus =--revision=, =--max-num-seqs 8= and =--safetensors-load-strategy eager= (upstream README, CDMM section). The firewall opens TCP 22 and 8000 only.
+- The runtime criteria of plan task 3 (the unit starts at boot and serves) are checked in plan task 4: =/v1/models= from strix, and the reboot edge case.
+
+** Home Manager profile (plan task 5, in progress)
+- =homeConfigurations.spark= imports =home-core-linux.nix=, =wayland/wayland.nix=, =wayland/sway/sway.nix= and =agents.nix= with this flake's nixpkgs for aarch64-linux (=mkLinuxPkgs=). It evaluates. Activation on the Spark is not done.
+- Dry run from strix: 231 derivations to build, 1135 paths to fetch. The sway layer adds only wrappers and unit files to the builds (=rofi-2.1.1= wraps the cached =rofi-unwrapped=). =pi-1.8.0= builds (no cache). =nodejs-22.23.5= and =nodejs-24.22.3= show as builds, but each is a 0.8 MB wrapper that links the cached =nodejs-slim=, =npm= and =corepack= outputs without a compiler (=stdenv-linux-no-cc=), and cache.nixos.org holds both outputs.
+
+* Validation
+- 2026-12-07, on strix:
+  - =nixosConfigurations.spark= evaluates to a toplevel drvPath, without =--impure= as well.
+  - Dry run with the graham33 and Flox caches: =linux-7.0.14-nvidia=, =nvidia-open-620.70.06-7.0.14-nvidia=, =nvidia-x11-620.70.06=, =nvidia-container-toolkit= and =podman= substitute. The 293 derivations to build are configuration files, units, =glibc-locales= and the kernel-module tree. =pkgs.vllm= (0.34.0) of the spark package set substitutes completely.
+  - Anti-criterion drvPaths, before (=4ae9b81=) and after: =strix= and =xps15= identical; homelab =nas= identical with =--override-input dotfiles git+file:///home/cormacc/dotfiles= (control: that URL lists =spark=). =t580= fails to evaluate at =4ae9b81= and after, with the same error (=specialArgs.inputs= missing in =nixos-workstation.nix=): not caused by this change.
+  - =homeConfigurations.default= and =minimal= activation drvPaths identical before and after the =mkLinuxPkgs= refactor.
+  - =nixos-desktop.nix= extraction: the strix and xps15 drvPaths change. =nix-diff= shows that the only environment difference is the order of the =system-path= package list; the =environment.systemPackages= store-path sets are identical (232 strix, 226 xps15). For strix, both =system-path= outputs are built, and their trees are identical (11620 entries with the same link targets).
+  - Spark with the sway desktop, dry run with the graham33 and Flox caches: =sway-unwrapped-1.12=, =wlroots-0.20.2=, =gdm-51.2=, =waybar-0.16.0=, =kitty-0.51.1= and =ghostty-1.4.0= substitute; the new builds are wrappers and configuration files.
+  - The upstream USB installer image (=packages.aarch64-linux.usb-image=) substitutes completely (3.6 GiB).
 
 * Open questions
+** OPEN Which installer does nixos-anywhere target?
+Two routes; both are untested on a Spark (upstream README marks nixos-anywhere "Experimental").
+- kexec from DGX OS :: no USB stick. The kexec image runs a standard nixpkgs kernel, and the upstream README says the standard kernel "has some issues with networking": if the installer has no working NIC, the install stops with no SSH. The NIC drivers from the baseline script show what DGX OS uses.
+- Upstream USB image (=nix build github:graham33/nixos-dgx-spark#usb-image=, cached) :: NVIDIA kernel, so Ethernet works. Its sshd sets =PermitRootLogin "no"= and the user =nixos= has the password =nixos= and passwordless sudo, so nixos-anywhere cannot log in as root. Run the install from the USB console instead, for example with =disko-install= against =.#spark=, or enable root SSH on the live system first.
+** OPEN Are the authorized keys and root SSH access right?
+=hosts/spark/authorized_keys= copies strix's trust set (strix's own key plus its four authorized keys). Root takes the same keys (=prohibit-password=). Alternatives: fewer keys, or no root login with a =cormacc= password set at the console and =--sudo= deploys.
+** DECIDED Keep herdr-app in the Spark profile?
+:PROPERTIES:
+:DECIDED: [2026-12-07 Mon 00:33]
+:END:
+Decision (owner): yes; the Spark also runs the common sway desktop. See Decisions.
 ** DECIDED Which model is resident first?
 :PROPERTIES:
 :DECIDED: [2026-12-06 Sun 23:25]
