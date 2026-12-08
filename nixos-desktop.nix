@@ -20,8 +20,9 @@
   services.displayManager.gdm.enable = true;
   services.gnome.gnome-keyring.enable = true;
 
-  # Bluetooth (headsets, input devices). wayland/wayland.nix starts
-  # blueman-applet, which needs the blueman system service.
+  # Bluetooth (headsets, input devices). The Noctalia shell (wayland/wayland.nix)
+  # controls Bluetooth through BlueZ; the blueman system service stays until
+  # the Noctalia rollout removes the old stack.
   hardware.bluetooth.enable = true;
   services.blueman.enable = true;
 

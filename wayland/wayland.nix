@@ -18,14 +18,11 @@ in {
   systemd.user.sessionVariables = commonSessionVariables;
 
   # N.B. Install the following packages at OS level
-  # - sway
-  # - waybar (as nix-installed variant has privilege issues with hyprland)
+  # - sway, Hyprland, niri
   # - python3 (as nix-installed variant breaks some aur packages on Arch linux)
 
-  # The following packages have home-manager modules, but convenient to
-  # install directly and link their config files using mkOutOfStoreSymlink
-  # - waybar
-  # - foot
+  # foot has a home-manager module, but its config file is linked with
+  # mkOutOfStoreSymlink so that edits need no switch.
   home.packages = with pkgs; [
     # Generic desktop enablement...
     # .. N.B. these are likely installed automagically by NixOS
@@ -34,24 +31,16 @@ in {
     adwaita-icon-theme
     font-awesome
 
-    networkmanagerapplet
     crosspipe # Patch bay for pipewire audio
     pavucontrol
     # Wayland...
-    # ... notifications
-    swaynotificationcenter # Usable on hyprland too
+    # ... notifications (Noctalia is the notification daemon)
     libnotify
     inotify-tools
-    # ... screenshots
-    grim # screenshot functionality
-    slurp # screenshot functionality
-    swappy
     # ... clipboard
     # ... install this at system level...
     wl-clipboard # wl-copy and wl-paste for copy/paste from stdin / stdout
     wl-clipboard-x11
-    # TODO: Review/rework sway config for 0.6.x -- existing config largely lifted from manjaro / overly complicated
-    cliphist
     # ... screen related etc.
     wluma
     brightnessctl
@@ -59,18 +48,12 @@ in {
     # wf-recorder
     # ... misc
     showmethekey # useful for identifying keycodes etc. for config
-    # More sway-targeted....
     foot #terminal
-    # wob # services.wob.enable below doesn't seem to install wob fo rsome reason...
-    #
-    # waybar
-    rofi #launcher / dmenu replacement
-    jq # json parsing -- used by various sway/waybar scripts
-    bc # gnu calculator -- used in some scripts
+    jq # json parsing
+    bc # gnu calculator -- used by wayland/sway/config/scale.sh
 
   ];
 
-  # Eliminates some annoying errors with waybar
   home.pointerCursor = {
     enable = true;
     gtk.enable = true;
@@ -80,53 +63,20 @@ in {
     size = 16;
   };
 
-  # N.B. this requires blueman to be installed system-wide and service enabled by OS
-  #      For NixOS, set 'services.blueman.enable = true;'
-  #      For Arch, install blueman, then enable blueman-mechanism service
-  services.blueman-applet.enable = true;
-
-  # wob - wayland overlay bars - for volume ctrl, brightness display
-  services.wob = {
+  # Noctalia - shell (bar, launcher, notifications, OSD, clipboard, lock
+  # screen, wallpaper, night light). The user service starts with
+  # graphical-session.target, which sway (/etc/sway/config.d/nixos.conf), uwsm
+  # and niri-session all start, so no compositor config starts Noctalia.
+  # Settings stay on Noctalia's defaults: programs.noctalia.settings is not
+  # set, so the only settings source is the GUI state file below.
+  programs.noctalia = {
     enable = true;
-    systemd = true;
-    settings = {
-      "" = {
-        anchor = "top center";
-        margin = 20;
-        border_color = "3498db";
-        bar_color = "3498db";
-        background_color = "14161b";
-      };
-    };
+    systemd.enable = true;
   };
 
-  # wlsunset - dims screen at sunset
-  services.wlsunset = {
-    enable = true;
-    latitude = 53;
-    longitude = -9;
-  };
-
-  # mako  - a notification daemon for Wayland
-  # DEPRECATED: Using SwayNotificationCenter instead for sway and hyprland
-#   services.mako = {
-#     enable = true;
-#     extraConfig = ''
-# [mode=do-not-disturb]
-# invisible=1
-# '';
-#   };
-
-  programs.fuzzel = {
-    enable = true;
-  };
-
-  # rofi - a dmenu replacement
-  home.file."${config.xdg.configHome}/rofi".source = config.lib.file.mkOutOfStoreSymlink "${wayland-dotfiles-root}/rofi";
-
-  # waybar - one shared stylesheet for sway and hyprland, at waybar's default
-  # style location so neither launcher needs `-s`.
-  home.file."${config.xdg.configHome}/waybar/style.css".source = config.lib.file.mkOutOfStoreSymlink "${wayland-dotfiles-root}/waybar-style.css";
+  # The settings GUI writes overrides to this state file, and writes through a
+  # symbolic link without replacing it, so GUI changes land in the repository.
+  home.file."${config.xdg.stateHome}/noctalia/settings.toml".source = config.lib.file.mkOutOfStoreSymlink "${wayland-dotfiles-root}/noctalia/settings.toml";
 
   # foot - terminal
   home.file."${config.xdg.configHome}/foot/foot.ini".source = config.lib.file.mkOutOfStoreSymlink "${wayland-dotfiles-root}/foot.ini";

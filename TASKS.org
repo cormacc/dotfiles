@@ -102,3 +102,27 @@ Replace stock DGX OS on the NVIDIA DGX Spark (GB10, aarch64) with NixOS built on
 :END:
 #+IMPORT: [[plan:2026-12-07-modernise-hyprland-config.org]]
 Replace the dead hyprlang config with a Lua config based on the upstream 0.57 example; keep sway keybinding and desktop semantics.
+
+** STARTED Replace the sway and Hyprland desktop stack with Noctalia; add niri :wayland:noctalia:
+:PROPERTIES:
+:CUSTOM_ID: c4de6799-64b9-4930-a5f8-f454e2140ec1
+:CREATED: [2026-12-08 Tue 15:26]
+:STARTED: [2026-12-08 Tue 15:41]
+:HANDOFF: Implementation done on branch noctalia (static checks in the record's * Validation). Next: plan task b39c1a51, evaluate at the spark seat: deploy NixOS from strix (nixos-rebuild --target-host root@spark.internal), check out noctalia on spark and run hms; answer the two OPEN questions there.
+:END:
+:LOGBOOK:
+- Created [2026-12-08 Tue 15:26]
+- State "STARTED" from "TODO" [2026-12-08 Tue 15:41]
+:END:
+#+IMPORT: [[plan:2026-12-08-adopt-noctalia-shell.org]]
+Adopt the full Noctalia suite: the Noctalia shell in sway, Hyprland and a new niri session (niri on its default config), and the Noctalia greeter in place of GDM. Rebuild the sway and Hyprland configs from their stock examples plus our display, window-management and launcher keys. Evaluate on spark first, then roll out. Detail in the linked change-record.
+
+** TODO Fix the t580 NixOS evaluation (attribute 'inputs' missing)
+:PROPERTIES:
+:CUSTOM_ID: 22ccf9d4-a53f-49da-827b-76f145c6be7e
+:CREATED: [2026-12-08 Tue 15:49]
+:END:
+:LOGBOOK:
+- Created [2026-12-08 Tue 15:49]
+:END:
+nixosConfigurations.t580 fails to evaluate at 61043e2 and on the noctalia branch: nixos-workstation.nix (nixpkgs.overlays, specialArgs.inputs.microchip.overlays.default) reports error: attribute 'inputs' missing. strix and xps15 evaluate. Found while checking the drvPath anti-criterion of the Noctalia change (design/log/2026-12-08-adopt-noctalia-shell.org).

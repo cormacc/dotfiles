@@ -5,7 +5,7 @@
 # and the DGX Dashboard come from the upstream hardware.dgx-spark module
 # (github:graham33/nixos-dgx-spark). flake.nix evaluates this host with that
 # flake's nixpkgs, not ours; see the comment on nixosConfigurations.spark.
-{ inputs, ... }:
+{ inputs, lib, ... }:
 
 {
   imports = [
@@ -60,10 +60,34 @@
   # herdr-app sessions alive after SSH logout, as on strix.
   users.users.cormacc.linger = true;
 
-  # With no saved session, GDM 51 falls back to "gnome"; when that is absent,
-  # it takes the first session file by name, which is its own gnome-greeter
-  # (gnome-session --session gnome-login), and the login fails. NixOS writes
-  # this default to AccountsService when the display manager starts.
+  # Noctalia stack under evaluation (design/log/2026-12-08-adopt-noctalia-shell.org).
+  # Until rollout these settings stay here, so that the other desktop hosts
+  # keep GDM; rollout moves them to nixos-desktop.nix and
+  # nixos-workstation.nix.
+  #
+  # The Noctalia greeter on greetd, in place of GDM from nixos-desktop.nix.
+  services.displayManager.gdm.enable = lib.mkForce false;
+  # No greeter settings: the greeter takes its keyboard layout (ie) from the
+  # XkbLayout in /etc/X11/xorg.conf.d/00-keyboard.conf, which NixOS writes
+  # from services.xserver.xkb (nixos-desktop.nix), and any setting here makes
+  # NixOS overwrite the greeter's state file, which holds the last session.
+  services.displayManager.noctalia-greeter.enable = true;
+  # GDM unlocks the GNOME keyring at login; greetd needs this to do the same.
+  security.pam.services.greetd.enableGnomeKeyring = true;
+
+  # Hyprland (uwsm session) and niri sessions beside sway. The Home Manager
+  # side (wayland/hypr, wayland/niri) and the Noctalia shell come from
+  # homeConfigurations.spark.
+  programs.hyprland = {
+    enable = true;
+    withUWSM = true;
+  };
+  programs.niri.enable = true;
+
+  # GDM 51 needed a default session here (with none saved, it fell back to
+  # its own gnome-greeter and the login failed). The Noctalia greeter keeps
+  # the most recent session in its own state (greeter.toml); this setting
+  # keeps sway, not the "niri" default of programs.niri, as the NixOS default.
   services.displayManager.defaultSession = "sway";
 
   # Fresh install from the dgx-spark nixpkgs pin. Do not change after install.

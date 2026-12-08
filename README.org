@@ -90,7 +90,7 @@ Progress on the Microchip side lives in the [[https://github.com/cormacc/nix-mic
 ** Flake outputs
 [[./flake.nix]] defines four output groups:
 - =nixosConfigurations= -- one per host: =xps15=, =strix=, =t580=, =spark= (DGX Spark, aarch64-linux; see [[*The spark host (DGX Spark)]]). The homelab hosts are in the homelab repository (see [[*The homelab repository]]).
-- =homeConfigurations= -- =default= (full Linux workstation, imports [[./home.nix]]), =minimal= (server / WSL, imports [[./home-core-linux.nix]]) and =spark= (aarch64-linux: [[./home-core-linux.nix]], the sway layer [[./wayland/wayland.nix]] and [[./wayland/sway/sway.nix]], and [[./agents.nix]]).
+- =homeConfigurations= -- =default= (full Linux workstation, imports [[./home.nix]]), =minimal= (server / WSL, imports [[./home-core-linux.nix]]) and =spark= (aarch64-linux: [[./home.nix]] plus a sway output scale for the host).
 - =darwinConfigurations."Cormacs-MacBook-Air"= -- macOS system config with home-manager bundled as a darwin module.
 - =nixosModules= -- =base= ([[./nixos-base.nix]]) and =boot-default= ([[./nixos-boot-default.nix]]), shared with the homelab repository.
 
@@ -114,9 +114,10 @@ home.nix (full Linux workstation, adds:)
       |-- dev/dev.nix            (dev tooling, clojure)
       |-- dev/dev-linux.nix
       |-- desktop/{web,audio,office}.nix
-      |-- wayland/wayland.nix    (foot, rofi, fontconfig)
+      |-- wayland/wayland.nix    (Noctalia shell, foot, fontconfig)
       |-- wayland/sway/sway.nix
       |-- wayland/hypr/hypr.nix
+      |-- wayland/niri/niri.nix
       |-- nmd/nmd.nix            (OneDrive / work tooling)
       \-- agents.nix             (pi + claude-code)
 
@@ -141,7 +142,7 @@ See [[#set-git-name-and-e-mail][Set Git name and e-mail]] for the actual =export
 | =editors/= | Editor configs (emacs: minimal / corgi / spacemacs) |
 | =dev/= | Development tooling (clojure, linux-specific dev) |
 | =desktop/= | Desktop app modules (web, audio, office, entertainment) |
-| =wayland/= | Wayland compositor configs (sway, hyprland, foot, rofi) |
+| =wayland/= | Wayland compositor configs (sway, hyprland, niri), Noctalia shell settings, foot |
 | =nmd/= | Work-specific tooling (OneDrive etc.) |
 | =agents/= | Git submodule pointing at [[https://github.com/cormacc/dotagents][=cormacc/dotagents=]] — every reusable skill, pi extension, prompt template, the pi-side =AGENTS.md=, the user-local =pi/settings.json= and =pi/mcp.json=, and the =agent-org-memory= pi package. [[./agents.nix]] symlinks the live working tree (out-of-store, so edits reload via pi's =/reload= without a Home Manager switch) into: =~/.agents/{skills,subagents,traits}= (packaged Herdr personas at =skills/herdr-orch/subagents/=), =~/.pi/agent/{extensions,skills,prompts,AGENTS.md,settings.json,mcp.json,models.json}=, =~/.claude/{skills,CLAUDE.md}=, =~/.local/bin/ot=, =~/.local/share/herdr-plugins/{org-tasks,herdr-orch}=, =~/.config/herdr/config.toml=, and =~/.config/herdr-app/{settings.json,keys.json}= (key bindings from the platform table =keys.<platform>.json=). |
 | =darwin-configuration.nix= | macOS system config (nix-darwin) |
@@ -336,7 +337,7 @@ The NVIDIA DGX Spark (GB10, aarch64-linux) is a LAN inference host. It does not 
 
 - Nixpkgs :: =nixosConfigurations.spark= is built with the =dgx-spark= input's nixpkgs, not this flake's. The graham33 Cachix and the upstream fixes overlay are built against that pin. The =spark= Home Manager profile uses this flake's nixpkgs.
 - Caches :: the host adds the graham33 Cachix and the Flox CUDA cache to =nix.settings.substituters=, which =nixos-anywhere= copies to the installer.
-- Desktop :: the common desktop ([[./nixos-desktop.nix]]: sway, PipeWire audio and Bluetooth). Like strix, the Spark is a dual-purpose server and workstation. Its Home Manager profile adds the same sway layer as =default=, and =agents.nix= (herdr-app included).
+- Desktop :: the common desktop ([[./nixos-desktop.nix]]: sway, PipeWire audio and Bluetooth), with the Noctalia stack under evaluation: the Noctalia greeter on greetd in place of GDM, and Hyprland (uwsm) and niri sessions beside sway (see [[./design/log/2026-12-08-adopt-noctalia-shell.org]]). Like strix, the Spark is a dual-purpose server and workstation. Its Home Manager profile is =default= (the Noctalia shell, and the sway, Hyprland and niri configs), with =agents.nix= (herdr-app included).
 - Docker :: off. The upstream module enables Podman with =dockerCompat=, which cannot coexist with Docker.
 - SSH :: key-only, for =cormacc= and =root=, from [[./hosts/spark/authorized_keys]].
 - Model server :: [[./hosts/spark/vllm-qwen4-container.nix]] runs vLLM's =qwen4= image under Podman with the OpenAI-compatible API on TCP 8000, open on the LAN. Model downloads and compile caches are in =/var/lib/vllm-qwen4/cache=.

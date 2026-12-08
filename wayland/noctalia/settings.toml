@@ -1,0 +1,10 @@
+# Noctalia GUI overrides. ~/.local/state/noctalia/settings.toml links here
+# (wayland/wayland.nix), so the settings GUI writes to this tracked file.
+# Keep it free of precise location data: this repository is public.
+
+[backdrop]
+enabled = true
+
+[shell]
+niri_overview_type_to_launch_enabled = true
+niri_overview_close_on_launch_enabled = true

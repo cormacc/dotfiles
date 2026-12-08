@@ -15,27 +15,11 @@ in {
   };
 
   config = {
-    # N.B. Install the following packages at OS level
-    # - sway
-    # - waybar (as nix-installed variant has privilege issues with hyprland)
-    # This module also expects wayland.nix to be imported for common config
+    # N.B. Install sway at OS level (NixOS: programs.sway). This module also
+    # expects wayland.nix to be imported for common config, including the
+    # Noctalia shell.
 
-    # The following packages have home-manager modules, but convenient to
-    # install directly and link their config files using mkOutOfStoreSymlink
-    # - waybar
-    # - foot
-    home.packages = with pkgs; [
-      # ... screenshots
-      sway-contrib.grimshot
-      # Install this at system level -- PAM issues authenticating otherwise
-      # swaylock
-    ];
-
-    # programs.swayr = {
-    #   enable=true;
-    #   systemd.enable = true;
-    # };
-
+    # The config directory is edited in place, so link it out of the store.
     home.file."${config.xdg.configHome}/sway".source = config.lib.file.mkOutOfStoreSymlink "${sway-dotfiles-root}/config";
 
     # Generated beside the out-of-store config directory, and always present
