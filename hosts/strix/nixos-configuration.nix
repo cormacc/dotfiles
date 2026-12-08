@@ -74,6 +74,13 @@ in
         "strix.internal"   # what `strix` resolves to on the LAN
         "strix.local"
       ];
+
+      # Lemonade's gufo backend uses global_timeout as its readiness wait, and
+      # the module's default of 0 gives zero attempts, so every gufo load fails
+      # at once with "gufo failed to start". A finite value lets gufo boot, at
+      # the cost of a 1 h cutoff on llama.cpp requests (the trade-off the
+      # module makes for vLLM, noamsto/nix-amd-ai#63).
+      settings.global_timeout = 3600;
     };
   };
 
