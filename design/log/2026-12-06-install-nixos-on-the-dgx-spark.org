@@ -164,14 +164,16 @@ Acceptance criteria: the Spark boots the NixOS system; /run/current-system/kerne
 :END:
 Acceptance criteria: homeConfigurations.spark imports home-core-linux.nix, wayland/wayland.nix, wayland/sway/sway.nix and agents.nix, built with an aarch64-linux package set; home-manager switch activates it on the Spark as cormacc; pi, herdr and ot run on the Spark; pi on the Spark completes a one-line prompt through the spark provider and, after one /login with the URL http://strix.internal:13305, through the lemonade provider; a sway session starts from GDM with the shared config. Must not: pull the editor, dev, desktop-application (desktop/*), hyprland or nmd layers of home.nix.
 
-** TODO Add the spark provider to the shared pi configuration
+** STARTED Add the spark provider to the shared pi configuration
 :PROPERTIES:
 :CUSTOM_ID: 11457c8e-a0cc-4795-a870-fee7734d1fb8
 :CREATED: [2026-12-06 Sun 23:18]
 :BLOCKED-BY: task:b8dabc6f-2e8f-4e44-8cf8-d0ae4c13ddf4
+:STARTED: [2026-12-08 Tue 13:01]
 :END:
 :LOGBOOK:
 - Created [2026-12-06 Sun 23:18]
+- State "STARTED" from "TODO" [2026-12-08 Tue 13:01]
 :END:
 Acceptance criteria: pi on strix completes a one-line prompt with the spark provider; the lemonade provider and the subscriptions still work on strix; the same models.json is live-linked on the Spark. File: agents/pi/models.json in the agents submodule (cormacc/dotagents), then a submodule bump here. Must not: put a LAN address in either repository; use the hostname.
 
@@ -263,6 +265,12 @@ Acceptance criteria: services.vllm.instances serves the same model on port 8000 
 - 2026-12-07 20:31, generation 2 on the Spark: =bb= 1.13.231 runs, and =ot list= and =ot selected= in =~/dotfiles= return =ok=.
 - Dry run from strix: 231 derivations to build, 1135 paths to fetch. The sway layer adds only wrappers and unit files to the builds (=rofi-2.1.1= wraps the cached =rofi-unwrapped=). =pi-1.8.0= builds (no cache). =nodejs-22.23.5= and =nodejs-24.22.3= show as builds, but each is a 0.8 MB wrapper that links the cached =nodejs-slim=, =npm= and =corepack= outputs without a compiler (=stdenv-linux-no-cc=), and cache.nixos.org holds both outputs.
 
+** pi spark provider (plan task 6)
+- =agents/pi/models.json= (dotagents =ce15a13=, bumped here): provider =spark=, =baseUrl= =http://spark.internal:8000/v1=, =openai-completions=, dummy key, model =sambit9238/Qwen4-35B-A3B-NVFP4= with =contextWindow= 32768 (=--max-model-len=) and =maxTokens= 16384. Thinking uses =chat-template= kwargs =enable_thinking= and =reasoning_effort= (omitted when off) and =preserve_thinking=; levels map to =low=, =high= and =xhigh=, the only efforts that the model's =encoding_qwen4.py= accepts.
+- Direct requests (2026-12-08): =enable_thinking= false gives no reasoning; =reasoning_effort= =low= and =xhigh= work; =medium= fails with "unsupported reasoning_effort value"; =enable_thinking= false with =high= fails with "conflict thinking settings" (so the kwargs reach the encoder).
+- pi on strix: =--list-models= shows =spark= (32.8K context, thinking yes); one-line prompts complete at =off= (no thinking block), =low= and =high= (thinking block); a =bash= tool call (=echo spark-tool-ok-$((6*7))=) runs and the model returns =spark-tool-ok-42=. A subscription prompt (=anthropic/claude-haiku-4-5=) completes.
+- pi on the Spark (=~/dotfiles= at the bump, submodule updated; =models.json= is live-linked): =--list-models= shows =spark=, and a one-line prompt returns =pong=.
+- Not verified: the =lemonade= provider. On strix it is absent from =pi --list-models= with and without this change (=git stash= control), and =~/.pi/agent/auth.json= has no =lemonade= credential, so it needs =/login= on strix as well as on the Spark.
 * Validation
 - 2026-12-07, on strix:
   - =nixosConfigurations.spark= evaluates to a toplevel drvPath, without =--impure= as well.
