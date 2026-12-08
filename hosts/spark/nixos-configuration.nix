@@ -12,7 +12,10 @@
     # The common desktop (greeter, sessions, Noctalia, audio): the Spark is
     # also a workstation.
     ../../nixos-desktop.nix
-    ./vllm-qwen4-container.nix
+    # Not imported: Lemonade serves Qwen4, and both servers would compete for
+    # the unified memory. The container's Hugging Face cache in
+    # /var/lib/vllm-qwen4 keeps the NVFP4 checkpoint for a later comparison.
+    # ./vllm-qwen4-container.nix
     ./lemonade/module.nix
   ];
 
@@ -64,8 +67,7 @@
 
   # Lemonade (lemond) on the CUDA llama.cpp engine, with the same LAN-facing
   # settings as strix (hosts/strix/nixos-configuration.nix), so that clients
-  # can use either host. The vLLM container shares the GPU memory: stop
-  # podman-vllm-qwen4 before a large model loads here.
+  # can use either host.
   services.lemonade = {
     enable = true;
     host = "0.0.0.0";
@@ -83,6 +85,10 @@
     # because nvidia-smi reports the GB10's unified memory as [N/A]. 65536 was
     # measured to load Qwen4-35B-A3B.
     settings.ctx_size = 65536;
+    # Qwen4's native window (context_length 1048576 in the GGUF), which is
+    # also what auto-tune picks on strix. Measured on the Spark: the load at
+    # this size uses about 70 GB of the 121 GB.
+    recipeOptions."builtin.Qwen4-35B-A3B-GGUF".ctx_size = 1048576;
   };
 
   # Fresh install from the dgx-spark nixpkgs pin. Do not change after install.

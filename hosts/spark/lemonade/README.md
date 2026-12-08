@@ -14,7 +14,7 @@ nix build --impure --no-link --eval-store auto --store ssh-ng://spark.internal -
   'let f = builtins.getFlake ("git+file://" + toString ./.); in f.nixosConfigurations.spark.pkgs.callPackage ./hosts/spark/lemonade { }'
 ```
 
-CAUTION: a build on the Spark shares the unified memory with the vLLM container. On 8 December 2026 a source build of `nodejs-slim` (a build input of `pkgs.llama-cpp`, which was not in a binary cache) made the kernel OOM-kill the vLLM engine. Stop `podman-vllm-qwen4` before a large build, or restrict the build parallelism.
+CAUTION: a build on the Spark shares the unified memory with the model server. On 8 December 2026 a source build of `nodejs-slim` (a build input of `pkgs.llama-cpp`, which was not in a binary cache) made the kernel OOM-kill the vLLM engine that ran then. Unload large models before a large build, or restrict the build parallelism.
 
 ## Test result (8 December 2026)
 
@@ -34,7 +34,9 @@ The spark host runs `lemond` from the module, as the `lemonade` system user, wit
 - With `Origin: http://spark.local:13305` a request returned 200; with `Origin: http://evil.example` it returned 403.
 - `lemond` logged `NVIDIA GB10 (compute 12.1, sm_121)`.
 
-`lemond`'s `ctx_size` auto-tune (`-1`) resolved to 4096 on the Spark, probably because `nvidia-smi` reports the GB10 memory as `[N/A]`. The host therefore sets `settings.ctx_size = 65536`.
+`lemond`'s `ctx_size` auto-tune (`-1`) resolved to 4096 on the Spark, probably because `nvidia-smi` reports the GB10 memory as `[N/A]`. The host therefore sets `settings.ctx_size = 65536` for all models, and `recipeOptions."builtin.Qwen4-35B-A3B-GGUF".ctx_size = 1048576` for Qwen4. 1048576 is the model's native window (`qwen4exp.context_length` in the GGUF) and the value that auto-tune picks on strix. With Qwen4 loaded at that size, `free -g` showed 71 GB used of 121 GB.
+
+`lemond` on Linux uses `$STATE_DIRECTORY` as its config directory before `$XDG_CONFIG_HOME` and `$HOME`, so `config.json`, `recipe_options.json` and `user_models.json` are directly in `/var/lib/lemonade`.
 
 ## Benchmark: vLLM against Lemonade, Qwen4-35B-A3B (8 December 2026)
 
@@ -63,10 +65,10 @@ Procedure, as root on the Spark (CPU only):
 
 1. Build a Python environment from the system `nixpkgs` flake: `python3.withPackages (p: with p; [ torch numpy sentencepiece transformers protobuf pyyaml safetensors tqdm requests tiktoken jinja2 ])`.
 2. Run `convert_hf_to_gguf.py <snapshot-dir> --outfile <file>.gguf` with `PYTHONPATH=<llama.cpp-src>/gguf-py:<llama.cpp-src>`, where `<llama.cpp-src>` is `pkgs.llama-cpp.src`. Run it under `systemd-run -p MemoryMax=64G`: the peak was 64 GB, including page cache.
-3. Move the GGUF into `/var/lib/lemonade/models/`, owned by `lemonade`.
+3. Move the GGUF into a directory that the `lemonade` user can read, such as `/var/lib/lemonade/models/`.
 4. Register it: `POST /api/v1/pull` with `{"model_name": "user.Qwen4-35B-A3B-NVFP4", "recipe": "llamacpp", "checkpoint": "/var/lib/lemonade/models/Qwen4-35B-A3B-NVFP4.gguf", "source": "local_path"}`.
 
-The converted model answered a sanity question correctly, but its single-stream decode is slower than the 4-bit K-quant GGUF. The cause is not measured; the 21.8 GB of `F8_E4M3` tensors and the NVFP4 kernel path in llama.cpp are candidates.
+The converted model answered a sanity question correctly, but its single-stream decode is slower than the 4-bit K-quant GGUF. The cause is not measured; the 21.8 GB of `F8_E4M3` tensors and the NVFP4 kernel path in llama.cpp are candidates. The converted GGUF and its registration were deleted after the benchmark. The source checkpoint stays in the vLLM container's cache, `/var/lib/vllm-qwen4/cache/huggingface` (43 GB), with the container image (`docker.io/vllm/vllm-openai`, 26.9 GB) in Podman's store.
 
 Not tested: engines other than llama.cpp under the unit's hardening options, and concurrent requests.
 
@@ -76,6 +78,6 @@ Not tested: engines other than llama.cpp under the unit's hardening options, and
 - `lemond` did not exit within 4 s of SIGINT, which is the upstream unit's `KillSignal`. SIGTERM stopped it.
 - `lemond` sets `__NV_PRIME_RENDER_OFFLOAD=1` for `llama-server`. This had no visible effect on the Spark.
 
-## Memory sharing with the vLLM container
+## The vLLM container
 
-`podman-vllm-qwen4` and `lemond` are both enabled. vLLM takes 80 % of the unified memory at start (`--gpu-memory-utilization 0.8`), and `lemond` loads models on demand, so a large Lemonade model while vLLM runs can exhaust memory. On 8 December 2026 one `nixos-rebuild switch` started a stopped `podman-vllm-qwen4` again; a later one, with the unit in the failed state after a stop, did not.
+The spark host no longer imports `vllm-qwen4-container.nix`. vLLM takes 80 % of the unified memory at start (`--gpu-memory-utilization 0.8`) and `lemond` loads models on demand, so the two servers cannot safely run together. To compare again, import the file and stop `lemond` first.

@@ -4,12 +4,13 @@
 # it can move there as modules/lemonade.nix with the package in
 # ./default.nix. It sets no dotfiles-specific values; hosts/spark sets those.
 #
-# On each start, lemond merges $XDG_CONFIG_HOME/lemonade/config.json over its
+# On each start, lemond merges config.json in its config directory over its
 # defaults, which include the file at LEMONADE_DEFAULTS_PATH. config.json
 # exists only after the web UI or a config migration saves it, and its values
 # then win. A pre-start step therefore merges the declared settings over an
-# existing config.json, so that a change to `settings` takes effect on the
-# next restart while values that the web UI saved for undeclared keys survive.
+# existing config.json, and `recipeOptions` into recipe_options.json, so that
+# a change takes effect on the next restart while values that the web UI saved
+# for undeclared keys survive.
 { config, lib, pkgs, ... }:
 
 let
@@ -35,25 +36,40 @@ let
     cfg.settings;
 
   defaultsFile = json.generate "lemonade-defaults.json" declared;
+  recipeOptionsFile = json.generate "lemonade-recipe-options.json" cfg.recipeOptions;
 
   stateDir = "/var/lib/lemonade";
-  configDir = "${stateDir}/config/lemonade";
+  # On Linux lemond takes STATE_DIRECTORY, which StateDirectory= sets, as its
+  # config directory before XDG_CONFIG_HOME or HOME.
+  configDir = stateDir;
 
   reconcile = pkgs.writeShellApplication {
     name = "lemond-reconcile-config";
     runtimeInputs = [ pkgs.jq pkgs.coreutils ];
     text = ''
       mkdir -p ${configDir}
+
+      # merge FILE DECLARED: deep-merge DECLARED over FILE in place.
+      merge() {
+        local file=$1 declared=$2 tmp
+        tmp=$(mktemp "$file.XXXXXX")
+        if jq -s '.[0] * .[1]' "$file" "$declared" >"$tmp"; then
+          chmod --reference="$file" "$tmp"
+          mv "$tmp" "$file"
+        else
+          rm -f "$tmp"
+          echo "lemond: $file is unreadable, leaving it untouched" >&2
+        fi
+      }
+
+      # Without config.json, lemond reads the declared defaults directly.
       config=${configDir}/config.json
-      [ -f "$config" ] || exit 0
-      tmp=$(mktemp "$config.XXXXXX")
-      if jq -s '.[0] * .[1]' "$config" ${defaultsFile} >"$tmp"; then
-        chmod --reference="$config" "$tmp"
-        mv "$tmp" "$config"
-      else
-        rm -f "$tmp"
-        echo "lemond: $config is unreadable, leaving it untouched" >&2
-      fi
+      if [ -f "$config" ]; then merge "$config" ${defaultsFile}; fi
+
+      # recipe_options.json has no defaults file, so create it if needed.
+      options=${configDir}/recipe_options.json
+      [ -s "$options" ] || echo '{}' >"$options"
+      merge "$options" ${recipeOptionsFile}
     '';
   };
 in
@@ -120,6 +136,19 @@ in
       '';
     };
 
+    recipeOptions = lib.mkOption {
+      type = lib.types.attrsOf json.type;
+      default = { };
+      example = { "builtin.Qwen4-35B-A3B-GGUF".ctx_size = 262144; };
+      description = ''
+        Per-model options merged into lemond's recipe_options.json on each
+        start, keyed by canonical model ID: `builtin.<name>` for a model
+        from lemond's registry, `user.<name>` for a registered one. They
+        override the global `settings` for that model, as options saved
+        from the web UI do.
+      '';
+    };
+
     environmentFile = lib.mkOption {
       type = lib.types.nullOr lib.types.path;
       default = null;
@@ -150,7 +179,6 @@ in
 
       environment = {
         HOME = stateDir;
-        XDG_CONFIG_HOME = "${stateDir}/config";
         LEMONADE_CACHE_DIR = "${stateDir}/cache";
         HF_HOME = "${stateDir}/huggingface";
         LEMONADE_DEFAULTS_PATH = "${defaultsFile}";

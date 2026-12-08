@@ -129,7 +129,7 @@ On xps15, Bluetooth connections to a phone and a headset drop after a few second
 :CUSTOM_ID: 1402c8c6-577b-4780-ab40-0d308eff1efc
 :CREATED: [2026-12-08 Tue 22:49]
 :STARTED: [2026-12-08 Tue 22:49]
-:HANDOFF: Deployed and benchmarked (see hosts/spark/lemonade/README.md). Open decision: podman-vllm-qwen4 and lemond are both enabled and share the unified memory; podman-vllm-qwen4 is stopped by hand (8 Dec 2026). Decide whether to disable the vLLM container, keep both, or gate them. No upstream issue for now (user decision).
+:HANDOFF: Lemonade is the spark model server; the vLLM container is not imported (its NVFP4 checkpoint cache is kept). Remaining: an upstream PR or issue to graham33/nixos-dgx-spark, deferred by the user on 8 Dec 2026.
 :END:
 :LOGBOOK:
 - Created [2026-12-08 Tue 22:49]
