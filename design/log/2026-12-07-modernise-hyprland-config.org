@@ -1,6 +1,6 @@
 #+TITLE: Modernise Hyprland config for 0.57 Lua, aligned with sway
 #+DATE: 2026-12-07 Mon
-#+PARENT: [[task:53457e35-93f9-4b48-8675-301ade30618b][Modernise Hyprland config for 0.57 Lua, aligned with sway]]
+#+PARENT: [[archive:53457e35-93f9-4b48-8675-301ade30618b][Modernise Hyprland config for 0.57 Lua, aligned with sway]]
 #+SETUPFILE: ../../TASKS.setup.org
 #+SESSION: pi:01a24deb-3343-75d5-ab52-4b6b47458fb2 xps15 [2026-12-07 Mon 00:33]
 #+STATUS: Review
