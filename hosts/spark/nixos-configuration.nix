@@ -60,6 +60,12 @@
   # herdr-app sessions alive after SSH logout, as on strix.
   users.users.cormacc.linger = true;
 
+  # With no saved session, GDM 51 falls back to "gnome"; when that is absent,
+  # it takes the first session file by name, which is its own gnome-greeter
+  # (gnome-session --session gnome-login), and the login fails. NixOS writes
+  # this default to AccountsService when the display manager starts.
+  services.displayManager.defaultSession = "sway";
+
   # Fresh install from the dgx-spark nixpkgs pin. Do not change after install.
   system.stateVersion = "27.05";
 }
