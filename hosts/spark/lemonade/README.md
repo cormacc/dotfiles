@@ -53,6 +53,17 @@ The comparison is not like-for-like:
 - llama.cpp used MTP speculative decoding (draft acceptance about 0.34 to 0.38); the vLLM container does not enable speculative decoding.
 - The vLLM container runs with `--max-num-seqs 8`, prefix caching and an FP8 KV cache. The benchmark sends one request at a time, so it does not measure batched throughput, where vLLM is designed to lead.
 
+## Benchmark: strix against spark, Qwen4-35B-A3B (8 December 2026)
+
+Same client and method as above, both hosts on Lemonade with `unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_XL` at a 1,048,576-token context.
+
+| Host | Lemonade backend | Decode (tok/s) | Prefill (tok/s) |
+|---|---|---|---|
+| strix | `gufo` (`Qwen4-35B-A3B-Gufo`) | 79.8, 80.4, 80.5 | 2,090, 2,882, 2,873 |
+| spark | llama.cpp CUDA (`Qwen4-35B-A3B-GGUF`) | 71.7, 71.5, 71.4 | 2,138, 2,143, 2,136 |
+
+The client ran on strix, so only the spark figures include the LAN. The engines differ, and whether `gufo` uses speculative decoding was not checked, so the gap is not only the hardware.
+
 ## The vLLM NVFP4 checkpoint on llama.cpp
 
 Lemonade's own vLLM backend supports ROCm only, so the ModelOpt checkpoint runs on Lemonade only as a GGUF. No published GGUF exists. `convert_hf_to_gguf.py` from the same llama.cpp source as `pkgs.llama-cpp` (llama.cpp build 12977) converted it in about 2 minutes, from the vLLM container's Hugging Face cache, without changes:
