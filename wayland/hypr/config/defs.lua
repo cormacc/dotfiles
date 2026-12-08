@@ -32,9 +32,8 @@ M.mod = "SUPER"
 M.alt = "ALT"
 
 -- Programs (sway: $term, $term_cwd, $term_float, $menu)
-M.term = "ghostty"
--- kitty, because ghostty only accepts a reverse-DNS class.
-M.term_float = "kitty --class floating_shell -o initial_window_width=82c -o initial_window_height=25c"
+M.term = "foot"
+M.term_float = "foot --app-id floating_shell --window-size-chars 82x25"
 M.menu = M.uwsm and "fuzzel --launch-prefix='uwsm app --'" or "fuzzel"
 M.lock = "pidof hyprlock || hyprlock"
 
