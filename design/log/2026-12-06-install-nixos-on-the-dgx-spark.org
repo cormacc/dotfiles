@@ -36,7 +36,7 @@ Draft. The host does not exist yet. Prior art: branch =spark= (=83b1f54=, 2026-0
 ** Acceptance
 *** Core functionality
 - [ ] =nixosConfigurations.spark= evaluates to a =toplevel= drvPath.
-- [ ] The Spark boots the NixOS system with the NVIDIA kernel from the upstream module (=uname -r= reports the =-nvidia= kernel version).
+- [ ] The Spark boots the NixOS system with the NVIDIA kernel from the upstream module (=/run/current-system/kernel= resolves to the =linux-<version>-nvidia= package; =uname -r= reports only the version, because the suffix is not in =modDirVersion=).
 - [ ] =nvidia-smi= on the Spark lists the GB10 GPU.
 - [ ] =cormacc= logs in to the Spark over SSH with a key.
 - [ ] =systemctl --failed= on the Spark lists no units.
@@ -137,7 +137,8 @@ CLOSED: [2026-12-07 Mon 00:17]
 :END:
 Acceptance criteria: a virtualisation.oci-containers unit with the podman backend runs vllm/vllm-openai:qwen4-arm64-cu132, pinned by digest, with the GPU through CDI (nvidia.com/gpu=all); it starts at boot and serves the OpenAI-compatible API on port 8000; it serves sambit9238/Qwen4-35B-A3B-NVFP4; the serve arguments include --trust-remote-code, --kv-cache-dtype fp8, --enable-auto-tool-choice, --tool-call-parser qwen4 and --reasoning-parser qwen4; the Hugging Face cache is a host volume that survives a container replacement; TCP 8000 is open in the firewall; port 11000 is not. Recipe on a DGX Spark: model card sambit9238/Qwen4-35B-A3B-NVFP4.
 
-** TODO Install NixOS on the Spark with nixos-anywhere (owner)
+** DONE Install NixOS on the Spark with nixos-anywhere (owner)
+CLOSED: [2026-12-08 Tue 12:58]
 :PROPERTIES:
 :CUSTOM_ID: b8dabc6f-2e8f-4e44-8cf8-d0ae4c13ddf4
 :CREATED: [2026-12-06 Sun 23:18]
@@ -146,8 +147,9 @@ Acceptance criteria: a virtualisation.oci-containers unit with the podman backen
 :END:
 :LOGBOOK:
 - Created [2026-12-06 Sun 23:18]
+- State "DONE" from "TODO" [2026-12-08 Tue 12:58]
 :END:
-Acceptance criteria: the Spark boots the NixOS system; uname -r reports the -nvidia kernel; nvidia-smi lists the GB10; key-based SSH as cormacc works; systemctl --failed is empty; /v1/models answers from strix. Owner executes: OS install.
+Acceptance criteria: the Spark boots the NixOS system; /run/current-system/kernel resolves to the linux-<version>-nvidia package; nvidia-smi lists the GB10; key-based SSH as cormacc works; systemctl --failed is empty; /v1/models answers from strix. Owner executes: OS install.
 
 ** STARTED Add the Home Manager profile with the agent tools and the sway desktop for the Spark
 :PROPERTIES:
@@ -245,6 +247,7 @@ Acceptance criteria: services.vllm.instances serves the same model on port 8000 
 - Build audit (dry run from strix, whose substituters are a subset of the Spark's, then =nix derivation show -r= and a filter on =preferLocalBuild= / =allowSubstitutes=; script =.tmp/spark-audit.clj=, not tracked): 352 derivations to build, 21 not trivial. Only =libreoffice= was a large compile: cache.nixos.org has no aarch64-linux =libreoffice-26.8.3.1= (narinfo 404; x86_64-linux 200). The others are wrappers or small builds: =pi= (npm), =emacs-vterm=, =vim-bin=, =google-chrome= (deb unpack), =herdr-app= and =herdr-core= (release tarballs), =babashka= (patchelf), =neil=, =chromium= and =firefox= wrappers (their =-unwrapped= outputs substitute).
 - Fix =cb00c30=: =desktop/office.nix= adds =libreoffice= only when the host is not aarch64; the =default= activation drvPath is unchanged. After it, 349 to build and 19 not trivial.
 - 2026-12-08 12:12, generation 3 on the Spark (=max-jobs= 4, =cores= 8): =emacs=, =chromium=, =google-chrome-stable=, =firefox=, =gimp=, =krita=, =ghostty= and =ot= are on =PATH=; =libreoffice= is not; =systemctl --user --failed= is empty.
+- 2026-12-08 12:58: =/run/current-system/kernel= resolves to =linux-7.0.14-nvidia/Image=; =uname -r= reports =7.0.14=. Plan task 4 criterion reworded to the package check (owner-approved).
 - Reboot edge case (forced reboot, 2026-12-08 12:08): =podman-vllm-qwen4= started without action, and =/v1/models= from strix lists the model within the first minutes of uptime.
 - Ghostty (1.4.0, OpenGL 4.3 on the NVIDIA EGL vendor) draws only fragments of the prompt row and dark blocks every 256 px, with or without the user config (=--config-default-files=false=) and with =GSK_RENDERER= =ngl=, =gl= or =cairo=, and =__GL_THREADED_OPTIMIZATIONS=0=. With Mesa through =__EGL_VENDOR_LIBRARY_FILENAMES=...50_mesa.json= and =LIBGL_ALWAYS_SOFTWARE=1=, it draws correctly; =foot= draws correctly. So the fault is in Ghostty's OpenGL renderer with the NVIDIA 620.70.06 driver on GB10 (cause inside that pair not known).
 - Ghostty follow-up (2026-12-08): ghostty-org/ghostty discussion 14281 reports a crash on a DGX Spark after PR 14052 (1.4.0 milestone) and, in a later comment, output that is garbled at some window widths and correct at others (2 px period). On the Spark, content widths 1278--1285 px and five other sizes were all garbled, and =EGL_PLATFORM= =wayland=, =x11=, =surfaceless= or =gbm= did not help. Ghostty 1.3.1 (nixpkgs =8edc0c72=, cached for aarch64) is garbled in the same way with the NVIDIA driver and correct with Mesa software rendering, so the fault is older than PR 14052 and a Ghostty pin does not fix it.
@@ -279,7 +282,11 @@ Decision (owner): kexec from DGX OS over the LAN, with nixos-anywhere. See Decis
 Two routes; both are untested on a Spark (upstream README marks nixos-anywhere "Experimental").
 - kexec from DGX OS :: no USB stick. The kexec image runs a standard nixpkgs kernel, and the upstream README says the standard kernel "has some issues with networking": if the installer has no working NIC, the install stops with no SSH. The NIC drivers from the baseline script show what DGX OS uses. Baseline (2026-12-07): DGX OS uses the separate =r8127= driver of the NVIDIA kernel tree for the 10 GbE port, and the Spark is on Wi-Fi, which the kexec image does not configure. A cable on the USB Ethernet adapter (=r8152=, a mainline driver) is the likely network for this route; whether the standard kernel's =r8169= drives the 10 GbE port is not verified, and the upstream module blacklists =r8169= (=modules/dgx-spark.nix=). Secure Boot must be off first (see * Implementation).
 - Upstream USB image (=nix build github:graham33/nixos-dgx-spark#usb-image=, cached) :: NVIDIA kernel, so Ethernet works. Its sshd sets =PermitRootLogin "no"= and the user =nixos= has the password =nixos= and passwordless sudo, so nixos-anywhere cannot log in as root. Run the install from the USB console instead, for example with =disko-install= against =.#spark=, or enable root SSH on the live system first.
-** OPEN Are the authorized keys and root SSH access right?
+** DECIDED Are the authorized keys and root SSH access right?
+:PROPERTIES:
+:DECIDED: [2026-12-08 Tue 12:58]
+:END:
+Decision (owner): keep root SSH by key (=prohibit-password=) and the current key set for now.
 =hosts/spark/authorized_keys= copies strix's trust set (strix's own key plus its four authorized keys). Root takes the same keys (=prohibit-password=). Alternatives: fewer keys, or no root login with a =cormacc= password set at the console and =--sudo= deploys.
 ** DECIDED Keep herdr-app in the Spark profile?
 :PROPERTIES:
