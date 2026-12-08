@@ -13,11 +13,7 @@ aliases, provisioning, and required submodule bootstraps.
   it inside `~/dev/` via an `includeIf` and falls back to `$EMAIL` when
   unset.
 - `allowUnfree = true` globally.
-- `home.nix` is the full-Linux-workstation entry point — read it to see which
-  modules a workstation pulls in. NixOS host modules live in
-  `hosts/<hostname>/`; the shared profile `nixos-workstation.nix` imports
-  `nixos-base.nix`, with optional mixins (`nixos-nvidia*.nix`,
-  `nixos-gaming.nix`).
+- `home.nix` is the full-Linux-workstation entry point — read it to see which modules a workstation pulls in. NixOS host modules live in `hosts/<hostname>/`; the shared profile `nixos-workstation.nix` imports `nixos-base.nix` and `nixos-desktop.nix`, with optional mixins (`nixos-nvidia*.nix`, `nixos-gaming.nix`). `nixos-desktop.nix` is the desktop on every host with a local seat, `spark` included: the Noctalia greeter on greetd, the sway, Hyprland (uwsm) and niri sessions, the Noctalia shell and kanshi. NixOS installs the compositors, the shell and kanshi; the Home Manager modules under `wayland/` hold their user configs.
 - The homelab infrastructure hosts (including `nas`) live in the private
   repository `cormacc/homelab`, which imports this flake's
   `nixosModules.base` and `nixosModules.boot-default`. A change to
