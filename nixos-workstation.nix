@@ -53,8 +53,12 @@ in
 
   # Laptop bits
   services.thermald.enable = true;
-  # This conflicts with services.power-profiles.daemon.enable... which appears to be true by default
-  # services.tlp.enable = true;
+  # Battery and power-profile widgets of the Noctalia shell. Not in
+  # nixos-desktop.nix: on spark neither does anything (no battery, and no
+  # power-profiles-daemon driver for its CPU). tlp conflicts with
+  # power-profiles-daemon.
+  services.upower.enable = true;
+  services.power-profiles-daemon.enable = true;
 
   # OpenGL: hardware.graphics.enable is in nixos-desktop.nix.
   # ... on 24.05
@@ -64,7 +68,8 @@ in
   #   # driSupport32Bit = true;
   # };
 
-  # The display manager, sway and audio are in nixos-desktop.nix.
+  # The display manager, the sessions, the shell and audio are in
+  # nixos-desktop.nix.
 
   # Desktop environments
   # services.desktopManager.gnome.enable = true;
@@ -100,12 +105,6 @@ in
   nixpkgs.config.allowInsecurePredicate =
     pkg: pkgs.lib.getName pkg == "segger-jlink-qt4";
   nixpkgs.config.segger-jlink.acceptLicense = true;
-
-  programs.hyprland = {
-    enable = true;
-    withUWSM = true;
-  };
-  programs.hyprlock.enable = true;
 
 
   # List packages installed in system profile. To search, run:

@@ -17,8 +17,9 @@ in {
   #... and environment.d for gdm, kdm etc. that don't source user profile
   systemd.user.sessionVariables = commonSessionVariables;
 
-  # N.B. Install the following packages at OS level
+  # N.B. Install the following packages at OS level (NixOS: nixos-desktop.nix)
   # - sway, Hyprland, niri
+  # - noctalia (programs.noctalia) and kanshi
   # - python3 (as nix-installed variant breaks some aur packages on Arch linux)
 
   # foot has a home-manager module, but its config file is linked with
@@ -44,7 +45,6 @@ in {
     # ... screen related etc.
     wluma
     brightnessctl
-    kanshi # output profiles; each compositor config starts it
     # Disabling 4/11/2024 -- build error
     # wf-recorder
     # ... misc
@@ -67,12 +67,9 @@ in {
   # Noctalia - shell (bar, launcher, notifications, OSD, clipboard, lock
   # screen, wallpaper, night light). Each compositor config starts it (see
   # wayland/sway/config/config for why there is no systemd user service).
-  # Settings stay on Noctalia's defaults: programs.noctalia.settings is not
-  # set, so the only settings source is the GUI state file below.
-  programs.noctalia = {
-    enable = true;
-  };
-
+  # No Home Manager programs.noctalia: it adds only generated settings, and
+  # the only settings source here is the GUI state file below.
+  #
   # The settings GUI writes overrides to this state file, and writes through a
   # symbolic link without replacing it, so GUI changes land in the repository.
   home.file."${config.xdg.stateHome}/noctalia/settings.toml".source = config.lib.file.mkOutOfStoreSymlink "${wayland-dotfiles-root}/noctalia/settings.toml";
