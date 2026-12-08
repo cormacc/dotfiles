@@ -344,6 +344,22 @@ for i = 1, 10 do
 end
 hl.bind(mainMod .. " + Tab", hl.dsp.focus({ workspace = "previous" }))
 
+-- Workspace-to-output assignments, as in ~/.config/sway/config: the desk
+-- monitors by description (make, model and serial), as in
+-- ~/.config/kanshi/config. A workspace whose output is not connected opens
+-- on the focused output.
+local workspace_outputs = {
+    ["eDP-1"]                                     = { 1, 2, 3, 11, 12, 13 },
+    ["desc:LG Electronics LG Ultra HD 0x00029A09"] = { 4, 5, 14, 15 },        -- left
+    ["desc:LG Electronics LG HDR 4K 402NTEP5D292"] = { 6, 7, 8, 16, 17, 18 }, -- centre
+    ["desc:LG Electronics LG Ultra HD 0x00063275"] = { 9, 10, 19, 20 },       -- right
+}
+for output, workspaces in pairs(workspace_outputs) do
+    for _, ws in ipairs(workspaces) do
+        hl.workspace_rule({ workspace = tostring(ws), monitor = output })
+    end
+end
+
 -- Scratchpad (special workspace)
 hl.bind(mainMod .. " + minus",         hl.dsp.workspace.toggle_special("scratchpad"))
 hl.bind(mainMod .. " + SHIFT + minus", hl.dsp.window.move({ workspace = "special:scratchpad", follow = false }))
