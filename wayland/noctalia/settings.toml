@@ -3,6 +3,17 @@ config_version = 20
 [backdrop]
 enabled = true
 
+[idle.behavior.lock]
+action = "custom"
+command = "ls /sys/class/power_supply/BAT* >/dev/null 2>&1 && noctalia msg session lock"
+enabled = true
+timeout = 600.0
+
+[idle.behavior.screen-off]
+action = "screen_off"
+enabled = true
+timeout = 660.0
+
 [lockscreen_widgets]
 enabled = false
 schema_version = 2

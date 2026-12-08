@@ -220,6 +220,11 @@ hl.config({
     misc = {
         force_default_wallpaper = -1,    -- Set to 0 or 1 to disable the anime mascot wallpapers
         disable_hyprland_logo   = false, -- If true disables the random hyprland logo / anime girl background. :(
+        -- Noctalia's idle screen-off turns outputs back on at resume, but a
+        -- config reload while they are off loses the resume, and its
+        -- Hyprland request can time out. Let input wake them as well.
+        key_press_enables_dpms  = true,
+        mouse_move_enables_dpms = true,
     },
 })
 
