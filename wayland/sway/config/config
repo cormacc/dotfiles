@@ -331,19 +331,6 @@ bindsym XF86Display mode "display: (i)nternal (x)ps15 (p)53"
 bindsym Mod1+plus exec ~/.config/sway/scale.sh up
 bindsym Mod1+minus exec ~/.config/sway/scale.sh down
 #
-# Launch mode:
-#
-mode "launch: (w)eb (e)macs (f)iles" {
-    bindsym w exec chromium, mode "default"
-    bindsym e exec emacs, mode "default"
-    bindsym f exec $term ranger, mode "default"
-
-    # Return to default mode
-    bindsym Return mode "default"
-    bindsym Escape mode "default"
-}
-bindsym $mod+x mode "launch: (w)eb (e)macs (f)iles"
-#
 # Utilities:
 #
     # Special keys to adjust volume

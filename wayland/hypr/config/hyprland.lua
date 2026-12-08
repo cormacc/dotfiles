@@ -366,17 +366,6 @@ hl.define_submap(resize, function()
     hl.bind("Escape", hl.dsp.submap("reset"))
 end)
 
--- Launch mode
-local launch = "launch: (w)eb (e)macs (f)iles"
-hl.bind(mainMod .. " + X", hl.dsp.submap(launch))
-hl.define_submap(launch, "reset", function()
-    hl.bind("W", hl.dsp.exec_cmd("chromium"))
-    hl.bind("E", hl.dsp.exec_cmd("emacs"))
-    hl.bind("F", hl.dsp.exec_cmd(terminal .. " ranger"))
-    hl.bind("Return", hl.dsp.submap("reset"))
-    hl.bind("Escape", hl.dsp.submap("reset"))
-end)
-
 -- Noctalia IPC
 -- See https://docs.noctalia.dev/ (compositor settings: Hyprland)
 hl.bind(mainMod .. " + D",         hl.dsp.exec_cmd(menu))

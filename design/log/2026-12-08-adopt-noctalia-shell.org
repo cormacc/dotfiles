@@ -112,7 +112,7 @@ Implemented on the =noctalia= branch and statically validated; not yet run on a 
 - A sway logout through Noctalia's session menu can leave =sway-session.target= and =graphical-session.target= active (the =swaymsg -t subscribe '["shutdown"]'= hook in =/etc/sway/config.d/nixos.conf= did not stop them on spark). Noctalia no longer depends on the target, but other user services on =graphical-session.target= would; not yet fixed.
 - Hyprland dispatchers called inside Lua functions (=cycle_next= with =tiled= or =floating=, =resize= with =relative=) run only at key press; =--verify-config= does not check them.
 - Noctalia v5 is young and releases every one to two weeks; settings changed in its GUI go to =~/.local/state/noctalia/settings.toml=, outside the repository.
-- Noctalia may write volatile or host-specific values (wallpaper paths, last-used state) to =settings.toml=, which then churns in =git status= or differs per host. Check its content after the spark evaluation, before rollout.
+- Noctalia writes host-specific values to =settings.toml=: on spark, a =[lockscreen_widgets]= login box for output =HDMI-A-1= at 2560x1440. It is committed as Noctalia wrote it (user decision); other hosts may rewrite it, which shows as a change in =git status=. Noctalia also rewrites the whole file and removes comments, so the file has none.
 - Spark sets =services.displayManager.defaultSession = "sway"= for a GDM fault; with greetd it may have no effect, and =programs.niri= sets that option with =mkDefault= to ="niri"=.
 
 ** Follow-ups
@@ -124,7 +124,7 @@ Implemented on the =noctalia= branch and statically validated; not yet run on a 
 Source: =wayland/sway/config/= (=navigation.conf=, =layout.conf=, =keybindings.d/*=, =config=). The same keys apply in sway and Hyprland.
 
 *** Carried over
-- Launcher :: =$mod+Return= and =$mod+Shift+Return= terminal (=foot=); =$mod+x= launch mode (=w= chromium, =e= emacs, =f= ranger; entries whose program is not installed are dropped).
+- Launcher :: =$mod+Return= and =$mod+Shift+Return= terminal (=foot=). The =$mod+x= launch mode was carried over, then removed after the spark evaluation: the =$mod+d= Noctalia launcher makes it redundant (user decision).
 - Display (sway; in Hyprland only if cheap, see [[*Hyprland]]) :: =$mod+p=, =$mod+Shift+d= and =XF86Display= open the display mode (=i= internal, =x= xps15 docked, =p= p53 docked); =Alt+plus= and =Alt+minus= scale (=scripts/scale.sh=); workspace-to-output assignments.
 - Window management :: focus and move with arrows and =hjkl=; =$mod+Alt+<dir>= move workspace to output; workspaces 1–10 on =$mod+1..0= and 11–20 on =$mod+F1..F10=, with =Shift= to move the window and follow; =$mod+Tab= previous workspace; =$mod+q= kill; =$mod+space= focus tiling/floating; =$mod+a= focus parent (sway only); =$mod+b=, =$mod+v= split; =$mod+s=, =$mod+w=, =$mod+e= layouts; =$mod+f=, =$mod+Shift+f= fullscreen; =$mod+Shift+space= float; =$mod+r= resize mode; =$mod+minus=, =$mod+Shift+minus= scratchpad; =Escape= kills a focused =floating_shell=; =$mod+Shift+c= reload; floating modifier =$mod=.
 
@@ -261,7 +261,8 @@ Acceptance criteria:
 
 Module: `nixos-desktop.nix` (GDM) and `hosts/spark/nixos-configuration.nix`.
 
-** STARTED Evaluate the full suite on spark
+** DONE Evaluate the full suite on spark
+CLOSED: [2026-12-08 Tue 19:28]
 :PROPERTIES:
 :CUSTOM_ID: b39c1a51-c3a5-4f45-a7ad-8af259631597
 :CREATED: [2026-12-08 Tue 15:28]
@@ -276,6 +277,7 @@ Module: `nixos-desktop.nix` (GDM) and `hosts/spark/nixos-configuration.nix`.
 :LOGBOOK:
 - Created [2026-12-08 Tue 15:28]
 - State "STARTED" from "TODO" [2026-12-08 Tue 16:11]
+- State "DONE" from "STARTED" [2026-12-08 Tue 19:28]
 :END:
 Acceptance criteria:
 - Each item in ** Acceptance core functionality and edge cases for spark is checked at the spark seat, with results in * Validation.
@@ -317,7 +319,7 @@ Done on xps15 after the spark evaluation and the rollout to xps15.
 
 * Implementation
 - Home Manager :: =wayland/wayland.nix= enables =programs.noctalia= (=enable= only; the sway, Hyprland and niri configs start =noctalia=) and links =${xdg.stateHome}/noctalia/settings.toml= out of the store; it drops swaync, cliphist, rofi, fuzzel, wob, wlsunset, blueman-applet, nm-applet, grim, slurp and swappy. =sway.nix= drops grimshot; =hypr.nix= drops grimblast and hyprshutdown. New =wayland/niri/niri.nix= (imported by =home.nix=) links =~/.config/niri/config.kdl=.
-- sway :: =wayland/sway/config/config= is one file from the sway 1.12 stock config, plus =scale.sh= beside it. No =output * bg= (Noctalia draws the wallpaper) and no bar block. Display and launch modes keep the old outputs and positions; mode names are plain text (no pango theme). =$mod+Shift+q= (stock kill) stays beside =$mod+q=; =$mod+comma= opens Noctalia settings.
+- sway :: =wayland/sway/config/config= is one file from the sway 1.12 stock config, plus =scale.sh= beside it. No =output * bg= (Noctalia draws the wallpaper) and no bar block. The display mode keeps the old outputs and positions; mode names are plain text (no pango theme). =$mod+Shift+q= (stock kill) stays beside =$mod+q=; =$mod+comma= opens Noctalia settings.
 - Hyprland :: =wayland/hypr/config/hyprland.lua= is the 0.57.2 example with its keybindings section replaced, =.luarc.json= kept. Unbound from the example: =SUPER+C=, =E= (dolphin), =R= (hyprlauncher), =J= (togglesplit; now focus down), =S=/=SHIFT+S= (special =magic=; the scratchpad is on =minus=). =SUPER+P= keeps the example's pseudo; =SUPER+S=, =W= and =A= are unbound. Kept from the example: =SUPER+M= exit, mouse binds, gesture, window rules. =hl.env= cursor lines are removed (uwsm env carries the Home Manager cursor).
 - niri :: =wayland/niri/config.kdl= is niri 26.04 =resources/default-config.kdl= with Noctalia's sections marked =// Noctalia:=. Default volume (except mic) and brightness binds now call Noctalia, because niri rejects a duplicate bind. No Noctalia bind conflicts with a niri default.
 - Keyboard :: see [[*DECIDED Keyboard layouts and switching]]. The sway and Hyprland configs drop =gb= from the old =us,ie,gb= list, so the toggle switches between two layouts.
@@ -336,6 +338,10 @@ Static checks on strix, branch =noctalia= (uncommitted tree), [2026-12-08 Tue].
 Spark seat, first round [2026-12-08 Tue] (deployed with =nixos-rebuild boot= and a reboot; previous system =dirb08kq…-nixos-system-spark=):
 - Pass: the greeter starts after boot and lists sway, Hyprland, Hyprland (uwsm) and niri; it starts on =ie=, and both Shift keys switch to =us=; in sway the Noctalia bar shows (one output).
 - Fail: after a sway logout from Noctalia's session menu, a plain Hyprland login had no Noctalia, because =graphical-session.target= was still active from sway (see Decisions: start Noctalia from each compositor config).
+
+Spark seat, second round [2026-12-08 Tue] (=9012985=, Noctalia started by each compositor):
+- Pass, as reported by the user: checks 4–8 of the seat checklist in Hyprland (uwsm), niri, sway and plain Hyprland, including the logout from each session to the next. The =$mod+x= launch mode showed no overlay; it was removed.
+- Pass: after a theme change in the Noctalia GUI, =~/.local/state/noctalia/settings.toml= on spark is still a symbolic link to =wayland/noctalia/settings.toml=, and =git status= shows that file as modified. Noctalia rewrote the whole file: it removed the header comment, added =config_version = 20=, the theme (=community_palette = "Oxocarbon"=), and =[lockscreen_widgets]= state with a login box for output =HDMI-A-1= at 2560x1440. No location data.
 
 * Open questions
 ** DECIDED Keyboard layouts and switching
