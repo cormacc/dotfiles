@@ -55,11 +55,12 @@ The comparison is not like-for-like:
 
 ## Benchmark: strix against spark, Qwen4-35B-A3B (8 December 2026)
 
-Same client and method as above, both hosts on Lemonade with `unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_XL` at a 1,048,576-token context.
+Same client and method as above. The two Lemonade rows use `unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_XL` at a 1,048,576-token context; the vLLM row uses the recipe's checkpoint at a 262,144-token context.
 
-| Host | Lemonade backend | Decode (tok/s) | Prefill (tok/s) |
+| Host | Server | Decode (tok/s) | Prefill (tok/s) |
 |---|---|---|---|
 | strix | `gufo` (`Qwen4-35B-A3B-Gufo`) | 79.8, 80.4, 80.5 | 2,090, 2,882, 2,873 |
+| spark | vLLM, prestonlogan recipe standard mode (`Qwen4-35B-A3B`, RadixArk NVFP4) | 99.8, 96.0, 95.2 | 4,850, 4,950, 4,989 |
 | spark | llama.cpp CUDA (`Qwen4-35B-A3B-GGUF`) | 71.7, 71.5, 71.4 | 2,138, 2,143, 2,136 |
 
 The client ran on strix, so only the spark figures include the LAN. The engines differ, and whether `gufo` uses speculative decoding was not checked, so the gap is not only the hardware.
@@ -89,6 +90,6 @@ Not tested: engines other than llama.cpp under the unit's hardening options, and
 - `lemond` did not exit within 4 s of SIGINT, which is the upstream unit's `KillSignal`. SIGTERM stopped it.
 - `lemond` sets `__NV_PRIME_RENDER_OFFLOAD=1` for `llama-server`. This had no visible effect on the Spark.
 
-## The vLLM container
+## Status on spark
 
-The spark host no longer imports `vllm-qwen4-container.nix`. vLLM takes 80 % of the unified memory at start (`--gpu-memory-utilization 0.8`) and `lemond` loads models on demand, so the two servers cannot safely run together. To compare again, import the file and stop `lemond` first.
+`services.lemonade.enable` is false on spark. `vllm-qwen4-container.nix` runs the standard mode of [prestonlogan/Qwen4-35B-Single-DGX-Spark](https://github.com/prestonlogan/Qwen4-35B-Single-DGX-Spark) (the spark row in the table above, measured through the deployed module), which holds about 73 GB of the unified memory (`GPU_MEMORY_UTILIZATION=0.60`). Lemonade with Qwen4 at a 1M context used 71 GB, so both cannot keep Qwen4 loaded. To use Lemonade again, set `services.lemonade.enable = true` and stop or remove the container. Its state, with the `UD-Q4_K_XL` GGUF, stays in `/var/lib/lemonade`.

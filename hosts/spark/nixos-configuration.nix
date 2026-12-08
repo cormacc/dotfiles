@@ -12,10 +12,8 @@
     # The common desktop (greeter, sessions, Noctalia, audio): the Spark is
     # also a workstation.
     ../../nixos-desktop.nix
-    # Not imported: Lemonade serves Qwen4, and both servers would compete for
-    # the unified memory. The container's Hugging Face cache in
-    # /var/lib/vllm-qwen4 keeps the NVFP4 checkpoint for a later comparison.
-    # ./vllm-qwen4-container.nix
+    # The Qwen4 server (vLLM, port 8000).
+    ./vllm-qwen4-container.nix
     ./lemonade/module.nix
   ];
 
@@ -67,9 +65,10 @@
 
   # Lemonade (lemond) on the CUDA llama.cpp engine, with the same LAN-facing
   # settings as strix (hosts/strix/nixos-configuration.nix), so that clients
-  # can use either host.
+  # can use either host. Off: the vLLM container serves Qwen4 faster and holds
+  # ~73 GB of the unified memory, so both cannot keep Qwen4 loaded.
   services.lemonade = {
-    enable = true;
+    enable = false;
     host = "0.0.0.0";
     port = 13305;
     openFirewall = true;
