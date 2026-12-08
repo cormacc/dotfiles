@@ -102,6 +102,11 @@ in {
   # Emacs and dependencies
   programs.emacs = {
     enable = true;
+    # Linux: the pure GTK build is a native Wayland client. The default X11
+    # build runs under XWayland, which Hyprland draws at scale 1 and stretches
+    # to the output's fractional scale, so text is blurred. Darwin keeps the
+    # default (native macOS) build.
+    package = lib.mkIf pkgs.stdenv.hostPlatform.isLinux pkgs.emacs-pgtk;
     extraPackages = (epkgs: [ epkgs.vterm ]);
   };
 
