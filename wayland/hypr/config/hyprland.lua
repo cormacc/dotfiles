@@ -20,6 +20,9 @@
 ------------------
 
 -- See https://wiki.hypr.land/configuring/core/monitors/
+-- kanshi (wayland/kanshi/config) sets the layout of known outputs; this rule
+-- covers any other output. A config reload can apply this rule again, so the
+-- config.reloaded handler below makes kanshi apply its profile again.
 hl.monitor({
     output   = "",
     mode     = "preferred",
@@ -47,6 +50,15 @@ local menu     = ipc .. "panel-toggle launcher"
 -- Noctalia: bar, notifications, applets, wallpaper.
 hl.on("hyprland.start", function()
     hl.exec_cmd("noctalia")
+    -- Output profiles (wayland/kanshi/config); started here for the same
+    -- reason as Noctalia.
+    hl.exec_cmd("kanshi")
+end)
+
+-- kanshi applies a profile only when an output connects or disconnects, and
+-- `kanshictl reload` applies the matching profile again.
+hl.on("config.reloaded", function()
+    hl.exec_cmd("kanshictl reload")
 end)
 
 

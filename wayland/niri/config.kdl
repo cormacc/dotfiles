@@ -279,6 +279,11 @@ layout {
 // Noctalia: autostart. It replaces waybar.
 spawn-at-startup "noctalia"
 
+// Output profiles (~/.config/kanshi/config), started for the same reason as
+// Noctalia. The output block above stays commented out, so a config reload
+// does not override the kanshi layout.
+spawn-at-startup "kanshi"
+
 // To run a shell command (with variables, pipes, etc.), use spawn-sh-at-startup:
 // spawn-sh-at-startup "qs -c ~/source/qs/MyAwesomeShell"
 

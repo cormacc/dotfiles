@@ -44,6 +44,7 @@ in {
     # ... screen related etc.
     wluma
     brightnessctl
+    kanshi # output profiles; each compositor config starts it
     # Disabling 4/11/2024 -- build error
     # wf-recorder
     # ... misc
@@ -75,6 +76,11 @@ in {
   # The settings GUI writes overrides to this state file, and writes through a
   # symbolic link without replacing it, so GUI changes land in the repository.
   home.file."${config.xdg.stateHome}/noctalia/settings.toml".source = config.lib.file.mkOutOfStoreSymlink "${wayland-dotfiles-root}/noctalia/settings.toml";
+
+  # kanshi - output profiles. Not services.kanshi: its user service starts
+  # from graphical-session.target (see wayland/sway/config/config for why we
+  # avoid that), so each compositor config starts kanshi instead.
+  home.file."${config.xdg.configHome}/kanshi/config".source = config.lib.file.mkOutOfStoreSymlink "${wayland-dotfiles-root}/kanshi/config";
 
   # foot - terminal
   home.file."${config.xdg.configHome}/foot/foot.ini".source = config.lib.file.mkOutOfStoreSymlink "${wayland-dotfiles-root}/foot.ini";

@@ -39,7 +39,7 @@ include $HOME/.config/sway-host/*.conf
 #
 # You can get the names of your outputs by running: swaymsg -t get_outputs
 
-# Docking outputs (xps15 and p53), by make, model and serial number
+# Docking outputs, by make, model and serial number (for workspace assignments)
 set $out_l 'LG Electronics LG Ultra HD 0x00029A09'
 set $out_c 'LG Electronics LG HDR 4K 402NTEP5D292'
 set $out_r 'LG Electronics LG Ultra HD 0x00063275'
@@ -301,31 +301,8 @@ bindsym $mod+r mode "resize"
 #
 # Displays:
 #
-# Test a line from the CLI with `swaymsg`, e.g. `swaymsg output eDP-1 pos 0 0`.
-mode "display: (i)nternal (x)ps15 (p)53" {
-    # internal only
-    bindsym i mode "default", output $out_int pos 0 0 scale 2, output $out_l disable, output $out_c disable, output $out_r disable
-
-    # docked - 3 external monitors - xps15
-    # 'enable' undoes the 'disable' of the internal-only layout.
-    bindsym x mode "default", output $out_l enable pos 0 0 scale 1.625 transform 90, \
-                              output $out_c enable pos 1329 0 scale 1.625, \
-                              output $out_r enable pos 3692 0 scale 1.625 transform 90, \
-                              output $out_int pos 1647 1329 scale 2
-
-    # docked - 3 external monitors - p53
-    bindsym p mode "default", output $out_l enable pos 0 0 scale 2 transform 90, \
-                              output $out_c enable pos 1080 0 scale 1.667, \
-                              output $out_r enable pos 3384 0 scale 1.667 transform 90, \
-                              output $out_int pos 1397 1296 scale 2.5
-
-    # Return to default mode
-    bindsym Return mode "default"
-    bindsym Escape mode "default"
-}
-bindsym $mod+p mode "display: (i)nternal (x)ps15 (p)53"
-bindsym $mod+Shift+d mode "display: (i)nternal (x)ps15 (p)53"
-bindsym XF86Display mode "display: (i)nternal (x)ps15 (p)53"
+# kanshi (wayland/kanshi/config) applies the output layout when a monitor is
+# connected or disconnected, so there is no display mode.
 
 # Scale the focused output
 bindsym Mod1+plus exec ~/.config/sway/scale.sh up
@@ -366,5 +343,9 @@ for_window [app_id="dev.noctalia.Noctalia"] floating enable
 #
 # Noctalia is the bar, so there is no bar block.
 exec noctalia
+
+# Output profiles (wayland/kanshi/config); started here for the same reason
+# as Noctalia.
+exec kanshi
 
 include /etc/sway/config.d/*

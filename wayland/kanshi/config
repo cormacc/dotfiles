@@ -1,0 +1,33 @@
+# kanshi output profiles, shared by sway, Hyprland and niri (all implement
+# wlr-output-management). kanshi applies the first profile, in file order,
+# whose outputs are exactly the connected outputs. Read `man 5 kanshi`.
+#
+# Each compositor config starts kanshi, not a systemd user service: see
+# wayland/sway/config/config for why nothing starts from
+# graphical-session.target. Run `kanshictl reload` after an edit.
+#
+# Output make, model and serial: `swaymsg -t get_outputs`.
+#
+# A kanshi transform is the Wayland protocol value, which rotates
+# counter-clockwise; sway's `output ... transform` rotates clockwise. So
+# kanshi `270` is what sway reports and accepts as `90`.
+
+# Docking monitors
+output "LG Electronics LG Ultra HD 0x00029A09" alias $left
+output "LG Electronics LG HDR 4K 402NTEP5D292" alias $centre
+output "LG Electronics LG Ultra HD 0x00063275" alias $right
+
+# Scale 1.6, not 1.625: Hyprland moves 1.625 to 1.6 (3840 / 1.625 is not a
+# whole number of logical pixels), and positions for 1.625 then overlap.
+# The monitors identify the desk; `*` matches whichever laptop panel is
+# docked, so every laptop gets the xps15 layout.
+profile docked {
+  output $left enable position 0,0 scale 1.6 transform 270
+  output $centre enable position 1350,0 scale 1.6
+  output $right enable position 3750,0 scale 1.6 transform 270
+  output * enable position 1686,1350 scale 2
+}
+
+profile internal {
+  output eDP-1 enable position 0,0 scale 2
+}
