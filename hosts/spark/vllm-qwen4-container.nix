@@ -45,7 +45,11 @@ in
         "--host" "0.0.0.0"
         "--port" (toString port)
         "--trust-remote-code"
-        "--max-model-len" "32768"
+        # Above the model card's tested 32768 (its needle test passes to
+        # ~30k only). vLLM sizes the KV cache from the memory free at start:
+        # 1.07M and 1.74M tokens were measured, i.e. four to six requests of
+        # this length at once.
+        "--max-model-len" "262144"
         "--max-num-seqs" "8"
         # The model card's tested value; the 20.5 GB n-gram table in host
         # RAM comes out of the same unified memory.
