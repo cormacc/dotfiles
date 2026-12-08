@@ -151,7 +151,8 @@ CLOSED: [2026-12-08 Tue 12:58]
 :END:
 Acceptance criteria: the Spark boots the NixOS system; /run/current-system/kernel resolves to the linux-<version>-nvidia package; nvidia-smi lists the GB10; key-based SSH as cormacc works; systemctl --failed is empty; /v1/models answers from strix. Owner executes: OS install.
 
-** STARTED Add the Home Manager profile with the agent tools and the sway desktop for the Spark
+** DONE Add the Home Manager profile with the agent tools and the sway desktop for the Spark
+CLOSED: [2026-12-08 Tue 13:25]
 :PROPERTIES:
 :CUSTOM_ID: be17b27b-02b6-48cb-8503-1317366b624d
 :CREATED: [2026-12-06 Sun 23:18]
@@ -161,10 +162,12 @@ Acceptance criteria: the Spark boots the NixOS system; /run/current-system/kerne
 :LOGBOOK:
 - Created [2026-12-06 Sun 23:18]
 - State "STARTED" from "TODO" [2026-12-07 Mon 00:15]
+- State "DONE" from "STARTED" [2026-12-08 Tue 13:25]
 :END:
 Acceptance criteria: homeConfigurations.spark imports home-core-linux.nix, wayland/wayland.nix, wayland/sway/sway.nix and agents.nix, built with an aarch64-linux package set; home-manager switch activates it on the Spark as cormacc; pi, herdr and ot run on the Spark; pi on the Spark completes a one-line prompt through the spark provider and, after one /login with the URL http://strix.internal:13305, through the lemonade provider; a sway session starts from GDM with the shared config. Must not: pull the editor, dev, desktop-application (desktop/*), hyprland or nmd layers of home.nix.
 
-** STARTED Add the spark provider to the shared pi configuration
+** DONE Add the spark provider to the shared pi configuration
+CLOSED: [2026-12-08 Tue 13:25]
 :PROPERTIES:
 :CUSTOM_ID: 11457c8e-a0cc-4795-a870-fee7734d1fb8
 :CREATED: [2026-12-06 Sun 23:18]
@@ -174,6 +177,7 @@ Acceptance criteria: homeConfigurations.spark imports home-core-linux.nix, wayla
 :LOGBOOK:
 - Created [2026-12-06 Sun 23:18]
 - State "STARTED" from "TODO" [2026-12-08 Tue 13:01]
+- State "DONE" from "STARTED" [2026-12-08 Tue 13:25]
 :END:
 Acceptance criteria: pi on strix completes a one-line prompt with the spark provider; the lemonade provider and the subscriptions still work on strix; the same models.json is live-linked on the Spark. File: agents/pi/models.json in the agents submodule (cormacc/dotagents), then a submodule bump here. Must not: put a LAN address in either repository; use the hostname.
 
@@ -271,6 +275,7 @@ Acceptance criteria: services.vllm.instances serves the same model on port 8000 
 - pi on strix: =--list-models= shows =spark= (32.8K context, thinking yes); one-line prompts complete at =off= (no thinking block), =low= and =high= (thinking block); a =bash= tool call (=echo spark-tool-ok-$((6*7))=) runs and the model returns =spark-tool-ok-42=. A subscription prompt (=anthropic/claude-haiku-4-5=) completes.
 - pi on the Spark (=~/dotfiles= at the bump, submodule updated; =models.json= is live-linked): =--list-models= shows =spark=, and a one-line prompt returns =pong=.
 - Not verified: the =lemonade= provider. On strix it is absent from =pi --list-models= with and without this change (=git stash= control), and =~/.pi/agent/auth.json= has no =lemonade= credential, so it needs =/login= on strix as well as on the Spark.
+- 2026-12-08, after the owner's =/login= with a dummy key on both hosts (an empty key gives "No API key for provider: lemonade"; the plugin README asks for a non-empty value): =lemonade/Qwen3.8-27B-GGUF-Q4_K_M= answers a one-line prompt with exit 0 on strix and on the Spark. Plan tasks 5 and 6 closed.
 * Validation
 - 2026-12-07, on strix:
   - =nixosConfigurations.spark= evaluates to a toplevel drvPath, without =--impure= as well.
