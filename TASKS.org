@@ -95,7 +95,7 @@ Replace stock DGX OS on the NVIDIA DGX Spark (GB10, aarch64) with NixOS built on
 :CUSTOM_ID: c4de6799-64b9-4930-a5f8-f454e2140ec1
 :CREATED: [2026-12-08 Tue 15:26]
 :STARTED: [2026-12-08 Tue 15:41]
-:HANDOFF: xps15 on the shared Noctalia NixOS stack (greeter pinned to the centre monitor); kanshi verified in sway, Hyprland and niri (8e2cdab9 done); 9d5b2754 done. Next: the rest of rollout 9c243b87 (blueman seat check, README/AGENTS, t580 needs 22ccf9d4, merge to main).
+:HANDOFF: noctalia ready to merge to main; README/AGENTS describe the stack. Rollout 9c243b87 left open for t580 (needs 22ccf9d4) and for the blueman removal, which waits on task ae6beafe (Bluetooth drops, pre-existing; blueman stays).
 :END:
 :LOGBOOK:
 - Created [2026-12-08 Tue 15:26]
@@ -113,3 +113,13 @@ Adopt the full Noctalia suite: the Noctalia shell in sway, Hyprland and a new ni
 - Created [2026-12-08 Tue 15:49]
 :END:
 nixosConfigurations.t580 fails to evaluate at 61043e2 and on the noctalia branch: nixos-workstation.nix (nixpkgs.overlays, specialArgs.inputs.microchip.overlays.default) reports error: attribute 'inputs' missing. strix and xps15 evaluate. Found while checking the drvPath anti-criterion of the Noctalia change (design/log/2026-12-08-adopt-noctalia-shell.org).
+
+** TODO Fix Bluetooth configuration :bluetooth:
+:PROPERTIES:
+:CUSTOM_ID: ae6beafe-1af0-401b-8435-ee4f14481a95
+:CREATED: [2026-12-08 Tue 21:49]
+:END:
+:LOGBOOK:
+- Created [2026-12-08 Tue 21:49]
+:END:
+On xps15, Bluetooth connections to a phone and a headset drop after a few seconds; first seen on this installation in the Noctalia seat check, not attributed to that change. Candidate causes: stale bonds from an earlier system, and two pairing front ends (blueman-applet from XDG autostart beside the Noctalia panel). Done when Noctalia alone pairs and keeps a connection; then remove services.blueman.enable from nixos-desktop.nix. Evidence: [[plan:2026-12-08-adopt-noctalia-shell.org]] * Validation and * Follow-ups.
