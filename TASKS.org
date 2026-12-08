@@ -47,6 +47,15 @@ SearXNG seems to be the way forward.
 Or Vane, which wraps it: https://github.com/ItzCrazyKns/Vane
 
 
+** TODO Investigate remoto.el -- https://github.com/agzam/remoto.el
+:PROPERTIES:
+:CUSTOM_ID: 4b72aa97-29d9-4ce4-afaf-0fd303abeb86
+:CREATED: [2026-12-07 Mon 09:57]
+:END:
+:LOGBOOK:
+- Created [2026-12-07 Mon 09:57]
+:END:
+
 ** TODO Investigate thermal throttling on XPS15 :xps15:
 :PROPERTIES:
 :CUSTOM_ID: 11bd317a-f311-4bb5-8d3c-ef599c4bc8ba

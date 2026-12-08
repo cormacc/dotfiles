@@ -7,8 +7,4 @@
     ./dev/dev.nix
     ./agents.nix
   ];
-
-  services.syncthing = {
-   enable = true;
-  };
 }

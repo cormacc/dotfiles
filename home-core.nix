@@ -201,4 +201,8 @@ in
     # references gui.scale, which gui.h declares only for GTK3.
     packageConfigurable = lib.mkIf pkgs.stdenv.hostPlatform.isDarwin pkgs.vim-darwin;
   };
+
+  services.syncthing = {
+    enable = true;
+  };
 }

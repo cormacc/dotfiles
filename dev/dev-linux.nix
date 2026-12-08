@@ -4,16 +4,9 @@
   home.packages = with pkgs; [
     zeal
 
-    claude-desktop
-
     # Tools to help with nixpkg development...
     bubblewrap
   ];
-
-  programs.codexDesktopLinux = {
-    enable = true;
-    #linuxFeatures = [ "" ];
-  };
 
   #This isn't available in nixpkgs for darwin for some reason...
   programs.ghostty = {

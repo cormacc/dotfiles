@@ -244,6 +244,7 @@
           inherit pkgs;
           modules = [
             ./home.nix
+            ./home-work.nix
             codex-desktop.homeManagerModules.default
           ];
           extraSpecialArgs = {
@@ -268,10 +269,7 @@
         spark = home-manager.lib.homeManagerConfiguration {
           pkgs = mkLinuxPkgs "aarch64-linux";
           modules = [
-            ./home-core-linux.nix
-            ./wayland/wayland.nix
-            ./wayland/sway/sway.nix
-            ./agents.nix
+            ./home.nix
           ];
           extraSpecialArgs = {
             cfgName = "spark";
