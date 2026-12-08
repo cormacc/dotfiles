@@ -18,7 +18,7 @@ Implemented on the =noctalia= branch and statically validated; not yet run on a 
 ** Scope
 *** In scope
 - Spark host: greetd with =services.displayManager.noctalia-greeter= in place of GDM; =programs.hyprland= (=withUWSM=) and =programs.niri= beside the existing =programs.sway=.
-- Home Manager for spark: =programs.noctalia= (=enable=, =systemd.enable=) with no =settings=, so Noctalia runs on its defaults.
+- Home Manager for spark: =programs.noctalia= (=enable=) with no =settings=, so Noctalia runs on its defaults; each compositor config starts it.
 - sway: a new config based on the sway package's stock =etc/sway/config=, plus the carried-over keybindings (see [[*Keybinding carry-over]]).
 - Hyprland: a new config based on the upstream example =hyprland.lua= shipped with the Hyprland package, plus the carried-over keybindings and =noctalia msg= IPC binds.
 - niri: a tracked =wayland/niri/config.kdl=, linked to =~/.config/niri= out of the store as for sway. It is niri 26.04's =resources/default-config.kdl= plus Noctalia's niri settings (=docs/user/compositor-settings/niri.mdx= at v5.6.0), with =foot= in place of =alacritty=.
@@ -37,7 +37,7 @@ Implemented on the =noctalia= branch and statically validated; not yet run on a 
 - [ ] On spark, greetd runs the Noctalia greeter, and GDM is not enabled.
 - [ ] The greeter lists sway, Hyprland (uwsm) and niri sessions.
 - [ ] A login from the greeter starts each of the three sessions.
-- [ ] In each session, =systemctl --user is-active noctalia.service= prints =active=.
+- [ ] In each session, a =noctalia= process runs, started by the compositor.
 - [ ] In each session, the Noctalia bar shows on every output.
 - [ ] In sway, each key under [[*Carried over]] and [[*Mapped to Noctalia]] does its listed action.
 - [ ] In Hyprland, each terminal, window and workspace key under [[*Carried over]] and each key under [[*Mapped to Noctalia]] does its listed action.
@@ -54,7 +54,7 @@ Implemented on the =noctalia= branch and statically validated; not yet run on a 
 - [ ] In sway, the built-in keyboard starts with =ie=.
 - [ ] In sway, a Glove80 starts with =us=.
 - [ ] In Hyprland, the built-in keyboard starts with =ie=.
-- [ ] In Hyprland, a Glove80 starts with =us=.
+- [ ] In Hyprland, a Glove80 starts with =us=. Checked on xps15 after rollout, not on spark (plan task 9d5b2754).
 - [ ] In niri, the keyboards start with =ie=.
 - [ ] In each compositor, both Shift keys together switch between =ie= and =us=.
 - [ ] In niri, each Noctalia bind from =niri.mdx= (=Mod+S=, =Mod+Shift+Comma=, =Alt+Tab=, =Alt+Shift+Tab=, volume and brightness keys) does its action.
@@ -75,7 +75,7 @@ Implemented on the =noctalia= branch and statically validated; not yet run on a 
 - Spark first :: the user's choice; spark is evaluated with the dgx-spark nixpkgs pin, which has the same Noctalia, greeter and niri versions as ours. (settled: user-directed)
 - Full suite, including the greeter :: the user's choice. (settled: user-directed)
 - Isolate by branch, not by a Home Manager gate :: see [[*DECIDED How to keep the other hosts on the current stack during evaluation?]]. (settled: user-directed -- over a Home Manager gate)
-- niri: niri's default config plus Noctalia's niri settings, with =foot= :: the user's choice. =foot= is the terminal in sway and Hyprland. Noctalia's =spawn-at-startup "noctalia"= is left out, because the systemd user service starts Noctalia; niri's =spawn-at-startup "waybar"= is removed. =Mod+D= (=fuzzel=) and =Super+Alt+L= (=swaylock=) call Noctalia instead, because this change removes =fuzzel= and uses the Noctalia lock screen. (settled: user-directed)
+- niri: niri's default config plus Noctalia's niri settings, with =foot= :: the user's choice. =foot= is the terminal in sway and Hyprland. Noctalia starts with =spawn-at-startup "noctalia"= (see the start decision below); niri's =spawn-at-startup "waybar"= is removed. =Mod+D= (=fuzzel=) and =Super+Alt+L= (=swaylock=) call Noctalia instead, because this change removes =fuzzel= and uses the Noctalia lock screen. (settled: user-directed)
 - niri: =Mod+Return= also starts =foot= :: the user's choice, for the same key as sway and Hyprland. niri's default config does not bind =Return=, and Noctalia's niri binds do not use it, so there is no conflict; =Mod+T= stays. (settled: user-directed)
 - niri: include Noctalia's optional niri extras :: the user's choice. Wallpaper Option 1 (blurred overview backdrop) is chosen because it is the only option that uses Noctalia's backdrop; it needs =[backdrop] enabled = true=, and type-to-launch and close-on-launch need =[shell] niri_overview_type_to_launch_enabled= and =niri_overview_close_on_launch_enabled=. Those three settings go in the tracked =settings.toml=. (settled: user-directed for the extras; Option 1 is agent-inferred)
   Rejected:
@@ -87,9 +87,10 @@ Implemented on the =noctalia= branch and statically validated; not yet run on a 
 - Home Manager =programs.noctalia= for the shell, not NixOS =programs.noctalia= :: the shell is per user, Home Manager already owns the Wayland user layer, and the HM module validates any future =settings= with =noctalia config validate=.
   Rejected:
   - NixOS =programs.noctalia=: puts a user service in the system closure; no settings option.
-- Start Noctalia as a systemd user service on =graphical-session.target= :: one mechanism for the three sessions. sway starts =sway-session.target= (from =/etc/sway/config.d/nixos.conf=), which =BindsTo= =graphical-session.target=; uwsm and =niri-session= start it too.
+- Start Noctalia from each compositor config :: Noctalia's documented setup for sway (=exec=), Hyprland (=hyprland.start=) and niri (=spawn-at-startup=). Noctalia runs and stops with the compositor, inside the login session. Each hook runs once at startup, not on reload. (settled: user-directed -- over uwsm sessions and over keeping the service with a sway teardown fix)
   Rejected:
-  - =exec noctalia= in each compositor config (Noctalia's documented sway and niri setup): three copies, and a config reload can start a second instance.
+  - Home Manager =systemd.enable= on =graphical-session.target= (the first choice): on spark, a Noctalia logout from sway left =sway-session.target= and =graphical-session.target= active; with linger the user manager survives logout, so the next session (Hyprland, 19:02) never started the target and had no Noctalia. As a user service Noctalia also logs =NoSessionForPID= and turns off its logind lock monitor and brightness session. The first rejection of this option ("a reload can start a second instance") was wrong.
+  - uwsm sessions for sway and Hyprland: the plain greeter entries stay and stay broken.
 - sway: rebuild from the stock config, not prune the current one :: the current tree is derived from manjaro-sway and carries many includes, scripts and themes that the user does not use; "close to stock" is easier to keep from the stock file.
   Rejected:
   - Prune =wayland/sway/config/= in place: keeps the manjaro structure.
@@ -108,7 +109,7 @@ Implemented on the =noctalia= branch and statically validated; not yet run on a 
 - Spark has an NVIDIA GB10 GPU. Hyprland, niri and the greeter's wlroots compositor on the NVIDIA driver are not tested here; sway already needs =--unsupported-gpu=.
 - Hyprland on aarch64: cache.nixos.org has the dgx-spark pin's =hyprland-0.57.2=, =niri-26.04= and =noctalia-greeter-1.7.1= for aarch64, and our pin's =noctalia-5.6.0= (checked with =nix path-info --store=).
 - GDM unlocks the GNOME keyring at login; spark sets =security.pam.services.greetd.enableGnomeKeyring= (it evaluates to =true= on the pin); whether the keyring unlocks is checked at the seat.
-- Noctalia documents the systemd service for sway only inside uwsm. Our sway session starts =graphical-session.target= through =sway-session.target= (=/etc/sway/config.d/nixos.conf=) after it imports =WAYLAND_DISPLAY=; the Home Manager unit is =After= that target, without the upstream =Before=graphical-session.target= ordering, so a tray applet that starts at the same time can miss the tray.
+- A sway logout through Noctalia's session menu can leave =sway-session.target= and =graphical-session.target= active (the =swaymsg -t subscribe '["shutdown"]'= hook in =/etc/sway/config.d/nixos.conf= did not stop them on spark). Noctalia no longer depends on the target, but other user services on =graphical-session.target= would; not yet fixed.
 - Hyprland dispatchers called inside Lua functions (=cycle_next= with =tiled= or =floating=, =resize= with =relative=) run only at key press; =--verify-config= does not check them.
 - Noctalia v5 is young and releases every one to two weeks; settings changed in its GUI go to =~/.local/state/noctalia/settings.toml=, outside the repository.
 - Noctalia may write volatile or host-specific values (wallpaper paths, last-used state) to =settings.toml=, which then churns in =git status= or differs per host. Check its content after the spark evaluation, before rollout.
@@ -158,7 +159,7 @@ CLOSED: [2026-12-08 Tue 15:46]
 - State "DONE" from "STARTED" [2026-12-08 Tue 15:46]
 :END:
 Acceptance criteria:
-- homeConfigurations.spark sets programs.noctalia.enable and programs.noctalia.systemd.enable, with no settings.
+- homeConfigurations.spark sets programs.noctalia.enable, with no settings. (systemd.enable was reversed at the spark evaluation; see Decisions.)
 - ~/.local/state/noctalia/settings.toml is an out-of-store symlink to wayland/noctalia/settings.toml (tracked).
 - settings.toml sets [backdrop] enabled = true and [shell] niri_overview_type_to_launch_enabled = true, niri_overview_close_on_launch_enabled = true; noctalia config validate accepts it.
 - homeConfigurations.spark (through the shared Wayland modules) installs none of: waybar config, swaync, fuzzel, rofi, wob, wlsunset, cliphist, nm-applet, blueman-applet, swappy, grimshot, grimblast.
@@ -235,7 +236,7 @@ CLOSED: [2026-12-08 Tue 15:46]
 :END:
 Acceptance criteria:
 - wayland/niri/config.kdl starts from niri 26.04 resources/default-config.kdl and is linked to ~/.config/niri out of the store.
-- It has the Compositor settings and IPC keybinds sections of Noctalia niri.mdx (v5.6.0), without spawn-at-startup "noctalia".
+- It has the Compositor settings and IPC keybinds sections of Noctalia niri.mdx (v5.6.0).
 - It has Noctalia's optional niri extras: wallpaper Option 1 (layer-rule placing ^noctalia-backdrop within the backdrop) and the Blur section.
 - It has no spawn-at-startup "waybar"; Mod+Return and Mod+T run foot; Mod+D runs the Noctalia launcher; Super+Alt+L runs noctalia msg session lock.
 - niri validate -c wayland/niri/config.kdl exits 0.
@@ -260,7 +261,7 @@ Acceptance criteria:
 
 Module: `nixos-desktop.nix` (GDM) and `hosts/spark/nixos-configuration.nix`.
 
-** TODO Evaluate the full suite on spark
+** STARTED Evaluate the full suite on spark
 :PROPERTIES:
 :CUSTOM_ID: b39c1a51-c3a5-4f45-a7ad-8af259631597
 :CREATED: [2026-12-08 Tue 15:28]
@@ -270,9 +271,11 @@ Module: `nixos-desktop.nix` (GDM) and `hosts/spark/nixos-configuration.nix`.
 :BLOCKED-BY+: task:5b32c8bf-7288-4929-abf6-a691171a8674
 :BLOCKED-BY+: task:5f662bd1-9628-4eae-9c5f-b5e95bb4f37f
 :BLOCKED-BY+: task:22d7b314-ceb4-4cdb-a5ed-3dd43519ff4a
+:STARTED: [2026-12-08 Tue 16:11]
 :END:
 :LOGBOOK:
 - Created [2026-12-08 Tue 15:28]
+- State "STARTED" from "TODO" [2026-12-08 Tue 16:11]
 :END:
 Acceptance criteria:
 - Each item in ** Acceptance core functionality and edge cases for spark is checked at the spark seat, with results in * Validation.
@@ -297,8 +300,23 @@ Acceptance criteria:
 - README.org, AGENTS.md and the nixos-desktop.nix header describe the new stack.
 - The Modernise Hyprland config task is CANCELLED as superseded.
 
+** TODO Verify the Glove80 device name in Hyprland on xps15
+:PROPERTIES:
+:CUSTOM_ID: 9d5b2754-dc5c-45fe-9502-c6720ae96fe7
+:CREATED: [2026-12-08 Tue 16:04]
+:BLOCKED-BY: task:9c243b87-2aa7-499c-8279-93772f0e418a
+:END:
+:LOGBOOK:
+- Created [2026-12-08 Tue 16:04]
+:END:
+Acceptance criteria:
+- hyprctl devices on xps15, with the Glove80 connected, lists the name moergo-glove80-left-keyboard, or wayland/hypr/config/hyprland.lua uses the listed name.
+- In Hyprland on xps15, the Glove80 starts with the us layout and the built-in keyboard with ie.
+
+Done on xps15 after the spark evaluation and the rollout to xps15.
+
 * Implementation
-- Home Manager :: =wayland/wayland.nix= enables =programs.noctalia= (=enable=, =systemd.enable=; unit =WantedBy= =graphical-session.target=) and links =${xdg.stateHome}/noctalia/settings.toml= out of the store; it drops swaync, cliphist, rofi, fuzzel, wob, wlsunset, blueman-applet, nm-applet, grim, slurp and swappy. =sway.nix= drops grimshot; =hypr.nix= drops grimblast and hyprshutdown. New =wayland/niri/niri.nix= (imported by =home.nix=) links =~/.config/niri/config.kdl=.
+- Home Manager :: =wayland/wayland.nix= enables =programs.noctalia= (=enable= only; the sway, Hyprland and niri configs start =noctalia=) and links =${xdg.stateHome}/noctalia/settings.toml= out of the store; it drops swaync, cliphist, rofi, fuzzel, wob, wlsunset, blueman-applet, nm-applet, grim, slurp and swappy. =sway.nix= drops grimshot; =hypr.nix= drops grimblast and hyprshutdown. New =wayland/niri/niri.nix= (imported by =home.nix=) links =~/.config/niri/config.kdl=.
 - sway :: =wayland/sway/config/config= is one file from the sway 1.12 stock config, plus =scale.sh= beside it. No =output * bg= (Noctalia draws the wallpaper) and no bar block. Display and launch modes keep the old outputs and positions; mode names are plain text (no pango theme). =$mod+Shift+q= (stock kill) stays beside =$mod+q=; =$mod+comma= opens Noctalia settings.
 - Hyprland :: =wayland/hypr/config/hyprland.lua= is the 0.57.2 example with its keybindings section replaced, =.luarc.json= kept. Unbound from the example: =SUPER+C=, =E= (dolphin), =R= (hyprlauncher), =J= (togglesplit; now focus down), =S=/=SHIFT+S= (special =magic=; the scratchpad is on =minus=). =SUPER+P= keeps the example's pseudo; =SUPER+S=, =W= and =A= are unbound. Kept from the example: =SUPER+M= exit, mouse binds, gesture, window rules. =hl.env= cursor lines are removed (uwsm env carries the Home Manager cursor).
 - niri :: =wayland/niri/config.kdl= is niri 26.04 =resources/default-config.kdl= with Noctalia's sections marked =// Noctalia:=. Default volume (except mic) and brightness binds now call Noctalia, because niri rejects a duplicate bind. No Noctalia bind conflicts with a niri default.
@@ -314,7 +332,10 @@ Static checks on strix, branch =noctalia= (uncommitted tree), [2026-12-08 Tue].
 - =sway --validate -c wayland/sway/config/config= exits 0 (with =WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1= over SSH). Control: an unknown top-level command exits 1; sway does not validate the commands inside a =bindsym=.
 - =Hyprland --verify-config -c wayland/hypr/config/hyprland.lua= prints =config ok=, exit 0. Controls: an unknown config key and a missing dispatcher each exit 1.
 - =niri validate -c wayland/niri/config.kdl= (niri 26.04) exits 0. Controls: an unknown blur field and a duplicate bind each exit 1.
-- Nothing ran at a seat: the Acceptance criteria that need a session are for plan task b39c1a51.
+
+Spark seat, first round [2026-12-08 Tue] (deployed with =nixos-rebuild boot= and a reboot; previous system =dirb08kq…-nixos-system-spark=):
+- Pass: the greeter starts after boot and lists sway, Hyprland, Hyprland (uwsm) and niri; it starts on =ie=, and both Shift keys switch to =us=; in sway the Noctalia bar shows (one output).
+- Fail: after a sway logout from Noctalia's session menu, a plain Hyprland login had no Noctalia, because =graphical-session.target= was still active from sway (see Decisions: start Noctalia from each compositor config).
 
 * Open questions
 ** DECIDED Keyboard layouts and switching
@@ -326,7 +347,7 @@ Decision: =ie,us= on every host, both Shift keys together (=grp:shifts_toggle=) 
 - Greeter :: one keymap for all keyboards, from =[keyboard]= in =greeter.toml=, else =XKB_DEFAULT_*=, else =XkbLayout= / =XkbOptions= in =/etc/X11/xorg.conf.d= (greeter =docs/user/input.md=). NixOS writes =/etc/X11/xorg.conf.d/00-keyboard.conf= from =services.xserver.xkb= (=services/misc/graphical-desktop.nix=), so no greeter setting: any greeter =settings= value makes NixOS overwrite =greeter.toml=, which holds the last session, at each activation and boot (module option description).
 - niri 26.04 :: no per-device keyboard settings ("Currently, there's no way to configure specific devices individually", niri input docs). Its empty =xkb {}= takes the system layouts from =org.freedesktop.locale1=; systemd-localed reads the same =00-keyboard.conf=.
 - sway :: =input "5824:10203:MoErgo_Glove80_Left_Keyboard"= (identifier from =swaymsg -t get_inputs=, given by the user).
-- Hyprland :: =hl.device= with name =moergo-glove80-left-keyboard=, derived from the device name; not yet checked with =hyprctl devices=.
+- Hyprland :: =hl.device= with name =moergo-glove80-left-keyboard=, derived from the device name; checked with =hyprctl devices= on xps15 after rollout (plan task 9d5b2754).
 ** DECIDED Enable upower and a power-profile daemon on spark?
 :PROPERTIES:
 :DECIDED: [2026-12-08 Tue 15:57]

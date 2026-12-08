@@ -3,10 +3,11 @@
 # and launcher keys, and Noctalia in place of swaybar, the launcher, the
 # wallpaper and the media, screenshot and session tools.
 #
-# The Noctalia shell is a systemd user service on graphical-session.target,
-# which /etc/sway/config.d/nixos.conf (included at the end) starts through
-# sway-session.target. Do not exec noctalia here: a reload would start a
-# second instance.
+# Noctalia starts here (Noctalia's documented sway setup), so it runs and
+# stops with sway, inside the login session. `exec` runs once at startup, not
+# on reload. Not a systemd user service: spark keeps the user manager after
+# logout (linger), and a sway logout can leave graphical-session.target
+# active, so a target-started service does not start in the next session.
 #
 # Read `man 5 sway` for a complete reference.
 
@@ -377,5 +378,6 @@ for_window [app_id="dev.noctalia.Noctalia"] floating enable
 # Status Bar:
 #
 # Noctalia is the bar, so there is no bar block.
+exec noctalia
 
 include /etc/sway/config.d/*

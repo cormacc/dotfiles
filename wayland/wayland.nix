@@ -64,14 +64,12 @@ in {
   };
 
   # Noctalia - shell (bar, launcher, notifications, OSD, clipboard, lock
-  # screen, wallpaper, night light). The user service starts with
-  # graphical-session.target, which sway (/etc/sway/config.d/nixos.conf), uwsm
-  # and niri-session all start, so no compositor config starts Noctalia.
+  # screen, wallpaper, night light). Each compositor config starts it (see
+  # wayland/sway/config/config for why there is no systemd user service).
   # Settings stay on Noctalia's defaults: programs.noctalia.settings is not
   # set, so the only settings source is the GUI state file below.
   programs.noctalia = {
     enable = true;
-    systemd.enable = true;
   };
 
   # The settings GUI writes overrides to this state file, and writes through a

@@ -3,8 +3,9 @@
 // Noctalia v5.6.0), with foot as the terminal. Sections from Noctalia are
 // marked "Noctalia:".
 //
-// The Noctalia shell is a systemd user service on graphical-session.target,
-// which niri-session starts, so there is no spawn-at-startup "noctalia".
+// Noctalia starts with spawn-at-startup (Noctalia's documented niri setup),
+// as in the sway and Hyprland configs; see ~/.config/sway/config for why it
+// is not a systemd user service.
 //
 // This config is in the KDL format: https://kdl.dev
 // "/-" comments out the following node.
@@ -275,7 +276,8 @@ layout {
 // which may be more convenient to use.
 // See the binds section below for more spawn examples.
 
-// Noctalia replaces waybar, and starts as a systemd user service.
+// Noctalia: autostart. It replaces waybar.
+spawn-at-startup "noctalia"
 
 // To run a shell command (with variables, pipes, etc.), use spawn-sh-at-startup:
 // spawn-sh-at-startup "qs -c ~/source/qs/MyAwesomeShell"

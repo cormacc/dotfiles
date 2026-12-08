@@ -4,9 +4,10 @@
 -- ~/.config/sway/config), Noctalia's IPC binds and layer rules, and the
 -- removal of the example programs (kitty, dolphin, hyprlauncher, playerctl).
 --
--- The Noctalia shell is a systemd user service on graphical-session.target,
--- which uwsm starts. Do not start noctalia from hyprland.start: a second
--- instance would start beside the service.
+-- Noctalia starts from hyprland.start (Noctalia's documented Hyprland setup),
+-- so it runs and stops with Hyprland, inside the login session. The event
+-- fires once, not on reload. See ~/.config/sway/config for why it is not a
+-- systemd user service.
 --
 -- Refer to the wiki for more information.
 -- https://wiki.hypr.land/configuring/
@@ -43,7 +44,10 @@ local menu     = ipc .. "panel-toggle launcher"
 
 -- See https://wiki.hypr.land/configuring/core/autostart/
 
--- Noctalia (bar, notifications, applets) starts as a systemd user service.
+-- Noctalia: bar, notifications, applets, wallpaper.
+hl.on("hyprland.start", function()
+    hl.exec_cmd("noctalia")
+end)
 
 
 -------------------------------
