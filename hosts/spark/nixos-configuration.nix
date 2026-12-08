@@ -13,6 +13,7 @@
     # also a workstation.
     ../../nixos-desktop.nix
     ./vllm-qwen4-container.nix
+    ./lemonade/module.nix
   ];
 
   hardware.dgx-spark.enable = true;
@@ -60,6 +61,29 @@
   # herdr-core (Home Manager) runs as a user unit; linger keeps remote
   # herdr-app sessions alive after SSH logout, as on strix.
   users.users.cormacc.linger = true;
+
+  # Lemonade (lemond) on the CUDA llama.cpp engine, with the same LAN-facing
+  # settings as strix (hosts/strix/nixos-configuration.nix), so that clients
+  # can use either host. The vLLM container shares the GPU memory: stop
+  # podman-vllm-qwen4 before a large model loads here.
+  services.lemonade = {
+    enable = true;
+    host = "0.0.0.0";
+    port = 13305;
+    openFirewall = true;
+    allowedOrigins = map (h: "http://${h}:13305") [
+      "spark"
+      "spark.internal"
+      "spark.local"
+    ];
+    # lemond's HTTP timeout to its backends (upstream default 600 s). 3600 s
+    # matches strix and lets a long generation finish.
+    settings.global_timeout = 3600;
+    # lemond's ctx_size auto-tune (-1) falls back to 4096 here, probably
+    # because nvidia-smi reports the GB10's unified memory as [N/A]. 65536 was
+    # measured to load Qwen4-35B-A3B.
+    settings.ctx_size = 65536;
+  };
 
   # Fresh install from the dgx-spark nixpkgs pin. Do not change after install.
   system.stateVersion = "27.05";
