@@ -78,10 +78,18 @@ input type:touchpad {
     natural_scroll enabled
 }
 
+# Irish first on built-in keyboards; both Shift keys together switch layout,
+# as in the greeter (services.xserver.xkb).
 input type:keyboard {
-    # US first: docked use is usually with a US layout keyboard.
-    xkb_layout "us,ie,gb"
-    xkb_options caps:escape_shifted_capslock
+    xkb_layout "ie,us"
+    xkb_options caps:escape_shifted_capslock,grp:shifts_toggle
+}
+
+# The Glove80 firmware assumes a US host layout, so US first on it. Each
+# keyboard keeps its own layout.
+input "5824:10203:MoErgo_Glove80_Left_Keyboard" {
+    xkb_layout "us,ie"
+    xkb_options caps:escape_shifted_capslock,grp:shifts_toggle
 }
 
 focus_follows_mouse no

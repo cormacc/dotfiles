@@ -67,11 +67,20 @@
   #
   # The Noctalia greeter on greetd, in place of GDM from nixos-desktop.nix.
   services.displayManager.gdm.enable = lib.mkForce false;
-  # No greeter settings: the greeter takes its keyboard layout (ie) from the
-  # XkbLayout in /etc/X11/xorg.conf.d/00-keyboard.conf, which NixOS writes
-  # from services.xserver.xkb (nixos-desktop.nix), and any setting here makes
-  # NixOS overwrite the greeter's state file, which holds the last session.
+  # No greeter settings: the greeter takes its keyboard layouts and switch key
+  # from /etc/X11/xorg.conf.d/00-keyboard.conf, which NixOS writes from
+  # services.xserver.xkb, and any setting here makes NixOS overwrite the
+  # greeter's state file, which holds the last session. systemd-localed reads
+  # the same file, so niri (empty xkb block) gets the same layouts.
   services.displayManager.noctalia-greeter.enable = true;
+  # Irish first, US second; both Shift keys together switch, as in the sway
+  # and Hyprland configs (which also put US first on a Glove80; niri and the
+  # greeter cannot set a layout per keyboard). Overrides the plain "ie" of
+  # nixos-desktop.nix.
+  services.xserver.xkb = {
+    layout = lib.mkForce "ie,us";
+    options = "grp:shifts_toggle";
+  };
   # GDM unlocks the GNOME keyring at login; greetd needs this to do the same.
   security.pam.services.greetd.enableGnomeKeyring = true;
 

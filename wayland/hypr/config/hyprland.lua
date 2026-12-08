@@ -225,11 +225,13 @@ hl.config({
 
 hl.config({
     input = {
-        -- US first: docked use is usually with a US layout keyboard.
-        kb_layout  = "us,ie,gb",
+        -- Irish first on built-in keyboards; the Glove80 rule below puts US
+        -- first on that keyboard.
+        kb_layout  = "ie,us",
         kb_variant = "",
         kb_model   = "",
-        kb_options = "caps:escape_shifted_capslock",
+        -- Both Shift keys together switch layout, as in the greeter.
+        kb_options = "caps:escape_shifted_capslock,grp:shifts_toggle",
         kb_rules   = "",
 
         follow_mouse = 2, -- sway: focus_follows_mouse no
@@ -260,6 +262,16 @@ hl.gesture({
 hl.device({
     name        = "epic-mouse-v1",
     sensitivity = -0.5,
+})
+
+-- The Glove80 firmware assumes a US host layout, so US first on it. Each
+-- keyboard keeps its own layout. Hyprland names a device by its lower-case
+-- name with dashes (sway: 5824:10203:MoErgo_Glove80_Left_Keyboard); check
+-- with `hyprctl devices`.
+hl.device({
+    name       = "moergo-glove80-left-keyboard",
+    kb_layout  = "us,ie",
+    kb_options = "caps:escape_shifted_capslock,grp:shifts_toggle",
 })
 
 
