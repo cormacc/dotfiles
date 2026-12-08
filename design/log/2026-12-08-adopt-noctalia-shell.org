@@ -97,6 +97,10 @@ Implemented on the =noctalia= branch and statically validated; not yet run on a 
 - Hyprland: rebuild from the upstream example too :: nothing in the current Lua modules is kept except the terminal, window and workspace keybindings. (settled: user-directed -- over pruning the modules from [[file:2026-12-07-modernise-hyprland-config.org][Modernise Hyprland config]])
   Rejected:
   - Prune =wayland/hypr/config/*.lua=: keeps the sway-emulation code (groups for tabbed/stacking, display submap, uwsm cgroup detection) that the user does not need.
+- Monitor layouts with kanshi :: automatic profiles matched by make, model and serial number work the same in sway, Hyprland and niri (all three implement wlr-output-management), so one Home Manager config replaces the sway-only display mode. Noctalia does not show sway binding modes, so the display mode gives no on-screen hint. Plan task 8e2cdab9, on xps15. (settled: user-approved)
+  Rejected:
+  - Layouts in each compositor config: three copies; niri has no modes for a manual menu.
+  - Keep only the sway display mode: manual, no hint, and no layouts in Hyprland or niri.
 - Our keys win over Noctalia's suggested binds :: Noctalia's sway example binds =$mod+space= (launcher) and =$mod+s= (control centre), which we use for focus mode toggle and stacking layout.
 - Remove the old Home Manager trees on the branch now, not at rollout :: branch-only isolation already gives every host on the branch the new configs, so the old trees had no consumer. Rollout keeps the NixOS move, the docs and the merge.
 - Media keys call =noctalia msg media …= in sway and Hyprland :: the stock configs call =playerctl=, which is not installed; Noctalia's IPC drives MPRIS players and is the same mechanism as the volume keys. niri keeps its default =playerctl= binds (niri's defaults plus Noctalia's documented binds only).
@@ -317,6 +321,24 @@ Acceptance criteria:
 
 Done on xps15 after the spark evaluation and the rollout to xps15.
 
+** TODO Manage monitor layouts with kanshi in sway, Hyprland and niri
+:PROPERTIES:
+:CUSTOM_ID: 8e2cdab9-8b17-400b-b44c-ef42b745ed74
+:CREATED: [2026-12-08 Tue 19:31]
+:END:
+:LOGBOOK:
+- Created [2026-12-08 Tue 19:31]
+:END:
+Acceptance criteria:
+- A kanshi config from Home Manager has one profile for each layout of the old sway display mode: internal only, xps15 docked and p53 docked. Each profile matches its outputs by make, model and serial number (the xps15 and p53 internal panels are different profiles).
+- On xps15, connecting or disconnecting the dock applies the matching profile in sway, in Hyprland and in niri, without a key press.
+- $mod+Shift+d (and $mod+p, XF86Display) in sway and Hyprland switches profile with kanshictl switch; see the open question on the switch interface.
+- Each compositor config starts kanshi (sway exec, Hyprland hyprland.start, niri spawn-at-startup). Must not: start kanshi through graphical-session.target (see the Decision on starting Noctalia).
+- The sway display mode is removed; the sway workspace-to-output assignments stay.
+- Must not: let a Hyprland config reload override the kanshi layout (the example's catch-all hl.monitor rule is the suspect).
+
+Done on xps15: read the output make, model and serial with swaymsg -t get_outputs, docked and undocked. The old layouts are in wayland/sway/config/config (mode "display: (i)nternal (x)ps15 (p)53").
+
 * Implementation
 - Home Manager :: =wayland/wayland.nix= enables =programs.noctalia= (=enable= only; the sway, Hyprland and niri configs start =noctalia=) and links =${xdg.stateHome}/noctalia/settings.toml= out of the store; it drops swaync, cliphist, rofi, fuzzel, wob, wlsunset, blueman-applet, nm-applet, grim, slurp and swappy. =sway.nix= drops grimshot; =hypr.nix= drops grimblast and hyprshutdown. New =wayland/niri/niri.nix= (imported by =home.nix=) links =~/.config/niri/config.kdl=.
 - sway :: =wayland/sway/config/config= is one file from the sway 1.12 stock config, plus =scale.sh= beside it. No =output * bg= (Noctalia draws the wallpaper) and no bar block. The display mode keeps the old outputs and positions; mode names are plain text (no pango theme). =$mod+Shift+q= (stock kill) stays beside =$mod+q=; =$mod+comma= opens Noctalia settings.
@@ -344,6 +366,8 @@ Spark seat, second round [2026-12-08 Tue] (=9012985=, Noctalia started by each c
 - Pass: after a theme change in the Noctalia GUI, =~/.local/state/noctalia/settings.toml= on spark is still a symbolic link to =wayland/noctalia/settings.toml=, and =git status= shows that file as modified. Noctalia rewrote the whole file: it removed the header comment, added =config_version = 20=, the theme (=community_palette = "Oxocarbon"=), and =[lockscreen_widgets]= state with a login box for output =HDMI-A-1= at 2560x1440. No location data.
 
 * Open questions
+** OPEN How does a key choose a kanshi profile?
+Noctalia shows no sway mode or Hyprland submap, so a mode-based menu gives no hint. Options to settle on xps15: a key that cycles profiles with =kanshictl switch=; separate keys per profile; or a picker (for example a Noctalia launcher provider or plugin, not yet checked).
 ** DECIDED Keyboard layouts and switching
 :PROPERTIES:
 :DECIDED: [2026-12-08 Tue 15:57]

@@ -108,7 +108,7 @@ Replace the dead hyprlang config with a Lua config based on the upstream 0.57 ex
 :CUSTOM_ID: c4de6799-64b9-4930-a5f8-f454e2140ec1
 :CREATED: [2026-12-08 Tue 15:26]
 :STARTED: [2026-12-08 Tue 15:41]
-:HANDOFF: Spark evaluation passed (record * Validation). Next: plan task 9c243b87, roll out to strix, xps15 and t580 (t580 needs task 22ccf9d4 first); then 9d5b2754 on xps15.
+:HANDOFF: Spark phase closed (evaluation passed; record * Validation). Next, on xps15: check out noctalia and run hms; plan task 8e2cdab9 (kanshi monitor profiles; OPEN question on the switch key); then the rollout 9c243b87 (t580 needs 22ccf9d4) and 9d5b2754 (Glove80 name in Hyprland).
 :END:
 :LOGBOOK:
 - Created [2026-12-08 Tue 15:26]
