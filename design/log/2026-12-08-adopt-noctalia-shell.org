@@ -53,8 +53,8 @@ Implemented on the =noctalia= branch and statically validated; not yet run on a 
 - [ ] In the greeter, both Shift keys together switch to =us=.
 - [ ] In sway, the built-in keyboard starts with =ie=.
 - [ ] In sway, a Glove80 starts with =us=.
-- [ ] In Hyprland, the built-in keyboard starts with =ie=.
-- [ ] In Hyprland, a Glove80 starts with =us=. Checked on xps15 after rollout, not on spark (plan task 9d5b2754).
+- [X] In Hyprland, the built-in keyboard starts with =ie=.
+- [X] In Hyprland, a Glove80 starts with =us=. Checked on xps15 after rollout, not on spark (plan task 9d5b2754).
 - [ ] In niri, the keyboards start with =ie=.
 - [ ] In each compositor, both Shift keys together switch between =ie= and =us=.
 - [ ] In niri, each Noctalia bind from =niri.mdx= (=Mod+S=, =Mod+Shift+Comma=, =Alt+Tab=, =Alt+Shift+Tab=, volume and brightness keys) does its action.
@@ -129,7 +129,7 @@ Source: =wayland/sway/config/= (=navigation.conf=, =layout.conf=, =keybindings.d
 
 *** Carried over
 - Launcher :: =$mod+Return= and =$mod+Shift+Return= terminal (=foot=). The =$mod+x= launch mode was carried over, then removed after the spark evaluation: the =$mod+d= Noctalia launcher makes it redundant (user decision).
-- Display (sway; in Hyprland only if cheap, see [[*Hyprland]]) :: =$mod+p=, =$mod+Shift+d= and =XF86Display= open the display mode (=i= internal, =x= xps15 docked, =p= p53 docked); =Alt+plus= and =Alt+minus= scale (=scripts/scale.sh=); workspace-to-output assignments.
+- Display (sway; in Hyprland only if cheap, see [[*Hyprland]]) :: kanshi applies the output layout with no key (see [[*DECIDED How does a key choose a kanshi profile?]]); =Alt+plus= and =Alt+minus= scale (=scripts/scale.sh=); workspace-to-output assignments.
 - Window management :: focus and move with arrows and =hjkl=; =$mod+Alt+<dir>= move workspace to output; workspaces 1–10 on =$mod+1..0= and 11–20 on =$mod+F1..F10=, with =Shift= to move the window and follow; =$mod+Tab= previous workspace; =$mod+q= kill; =$mod+space= focus tiling/floating; =$mod+a= focus parent (sway only); =$mod+b=, =$mod+v= split; =$mod+s=, =$mod+w=, =$mod+e= layouts; =$mod+f=, =$mod+Shift+f= fullscreen; =$mod+Shift+space= float; =$mod+r= resize mode; =$mod+minus=, =$mod+Shift+minus= scratchpad; =Escape= kills a focused =floating_shell=; =$mod+Shift+c= reload; floating modifier =$mod=.
 
 *** Hyprland
@@ -306,14 +306,15 @@ Acceptance criteria:
 - README.org, AGENTS.md and the nixos-desktop.nix header describe the new stack.
 - The Modernise Hyprland config task is CANCELLED as superseded.
 
-** TODO Verify the Glove80 device name in Hyprland on xps15
+** DONE Verify the Glove80 device name in Hyprland on xps15
+CLOSED: [2026-12-08 Tue 20:37]
 :PROPERTIES:
 :CUSTOM_ID: 9d5b2754-dc5c-45fe-9502-c6720ae96fe7
 :CREATED: [2026-12-08 Tue 16:04]
-:BLOCKED-BY: task:9c243b87-2aa7-499c-8279-93772f0e418a
 :END:
 :LOGBOOK:
 - Created [2026-12-08 Tue 16:04]
+- State "DONE" from "TODO" [2026-12-08 Tue 20:37]
 :END:
 Acceptance criteria:
 - hyprctl devices on xps15, with the Glove80 connected, lists the name moergo-glove80-left-keyboard, or wayland/hypr/config/hyprland.lua uses the listed name.
@@ -321,18 +322,20 @@ Acceptance criteria:
 
 Done on xps15 after the spark evaluation and the rollout to xps15.
 
-** TODO Manage monitor layouts with kanshi in sway, Hyprland and niri
+** DONE Manage monitor layouts with kanshi in sway, Hyprland and niri
+CLOSED: [2026-12-08 Tue 20:51]
 :PROPERTIES:
 :CUSTOM_ID: 8e2cdab9-8b17-400b-b44c-ef42b745ed74
 :CREATED: [2026-12-08 Tue 19:31]
 :END:
 :LOGBOOK:
 - Created [2026-12-08 Tue 19:31]
+- State "DONE" from "TODO" [2026-12-08 Tue 20:51]
 :END:
 Acceptance criteria:
-- A kanshi config from Home Manager has one profile for each layout of the old sway display mode: internal only, xps15 docked and p53 docked. Each profile matches its outputs by make, model and serial number (the xps15 and p53 internal panels are different profiles).
+- A kanshi config from Home Manager has two profiles: =internal= and =docked=. =docked= matches the three desk monitors by make, model and serial number and the laptop panel with =*=, so any laptop docked there gets the xps15 layout. The old p53 layout is dropped: the p53 no longer docks there (user-directed).
 - On xps15, connecting or disconnecting the dock applies the matching profile in sway, in Hyprland and in niri, without a key press.
-- $mod+Shift+d (and $mod+p, XF86Display) in sway and Hyprland switches profile with kanshictl switch; see the open question on the switch interface.
+- No key switches profile: =$mod+p=, =$mod+Shift+d= and =XF86Display= are unbound in sway (see the Decision on the switch key).
 - Each compositor config starts kanshi (sway exec, Hyprland hyprland.start, niri spawn-at-startup). Must not: start kanshi through graphical-session.target (see the Decision on starting Noctalia).
 - The sway display mode is removed; the sway workspace-to-output assignments stay.
 - Must not: let a Hyprland config reload override the kanshi layout (the example's catch-all hl.monitor rule is the suspect).
@@ -340,12 +343,12 @@ Acceptance criteria:
 Done on xps15: read the output make, model and serial with swaymsg -t get_outputs, docked and undocked. The old layouts are in wayland/sway/config/config (mode "display: (i)nternal (x)ps15 (p)53").
 
 * Implementation
-- Home Manager :: =wayland/wayland.nix= enables =programs.noctalia= (=enable= only; the sway, Hyprland and niri configs start =noctalia=) and links =${xdg.stateHome}/noctalia/settings.toml= out of the store; it drops swaync, cliphist, rofi, fuzzel, wob, wlsunset, blueman-applet, nm-applet, grim, slurp and swappy. =sway.nix= drops grimshot; =hypr.nix= drops grimblast and hyprshutdown. New =wayland/niri/niri.nix= (imported by =home.nix=) links =~/.config/niri/config.kdl=.
-- sway :: =wayland/sway/config/config= is one file from the sway 1.12 stock config, plus =scale.sh= beside it. No =output * bg= (Noctalia draws the wallpaper) and no bar block. The display mode keeps the old outputs and positions; mode names are plain text (no pango theme). =$mod+Shift+q= (stock kill) stays beside =$mod+q=; =$mod+comma= opens Noctalia settings.
+- Home Manager :: user configuration only; NixOS installs the compositors, Noctalia and kanshi (user-directed). =wayland/wayland.nix= links =~/.config/kanshi/config= and =${xdg.stateHome}/noctalia/settings.toml= out of the store; it drops swaync, cliphist, rofi, fuzzel, wob, wlsunset, blueman-applet, nm-applet, grim, slurp and swappy. =sway.nix= drops grimshot; =hypr.nix= drops grimblast and hyprshutdown. New =wayland/niri/niri.nix= (imported by =home.nix=) links =~/.config/niri/config.kdl=.
+- sway :: =wayland/sway/config/config= is one file from the sway 1.12 stock config, plus =scale.sh= beside it. No =output * bg= (Noctalia draws the wallpaper) and no bar block. No display mode: kanshi applies the output layout. The resize mode name is plain text (no pango theme). =$mod+Shift+q= (stock kill) stays beside =$mod+q=; =$mod+comma= opens Noctalia settings.
 - Hyprland :: =wayland/hypr/config/hyprland.lua= is the 0.57.2 example with its keybindings section replaced, =.luarc.json= kept. Unbound from the example: =SUPER+C=, =E= (dolphin), =R= (hyprlauncher), =J= (togglesplit; now focus down), =S=/=SHIFT+S= (special =magic=; the scratchpad is on =minus=). =SUPER+P= keeps the example's pseudo; =SUPER+S=, =W= and =A= are unbound. Kept from the example: =SUPER+M= exit, mouse binds, gesture, window rules. =hl.env= cursor lines are removed (uwsm env carries the Home Manager cursor).
 - niri :: =wayland/niri/config.kdl= is niri 26.04 =resources/default-config.kdl= with Noctalia's sections marked =// Noctalia:=. Default volume (except mic) and brightness binds now call Noctalia, because niri rejects a duplicate bind. No Noctalia bind conflicts with a niri default.
 - Keyboard :: see [[*DECIDED Keyboard layouts and switching]]. The sway and Hyprland configs drop =gb= from the old =us,ie,gb= list, so the toggle switches between two layouts.
-- spark NixOS :: =hosts/spark/nixos-configuration.nix= sets =services.xserver.xkb= (=ie,us=, =grp:shifts_toggle=; =lib.mkForce= over the plain =ie= in =nixos-desktop.nix=), =gdm.enable = lib.mkForce false=, =noctalia-greeter.enable=, =security.pam.services.greetd.enableGnomeKeyring=, =programs.hyprland= (=withUWSM=) and =programs.niri=; =defaultSession = "sway"= stays, with a new comment. The greeter finds sessions through =XDG_DATA_DIRS=, which NixOS sets to the =sessionData.desktops= path (sessions on the pin: sway, niri, hyprland, hyprland-uwsm).
+- Shared NixOS (rollout; was spark-only during the evaluation) :: =nixos-desktop.nix= sets =services.xserver.xkb= (=ie,us=, =grp:shifts_toggle=), =noctalia-greeter.enable= in place of GDM, =security.pam.services.greetd.enableGnomeKeyring=, =programs.hyprland= (=withUWSM=, moved from =nixos-workstation.nix=), =programs.niri=, =programs.noctalia= (NixOS module: package only; no =systemd.enable=, no =recommendedServices=) and =kanshi= in =environment.systemPackages= (not =services.kanshi=, whose user service starts from =graphical-session.target=); =defaultSession = "sway"= over the =niri= default of =programs.niri=. waybar and kitty are removed. =nixos-workstation.nix= sets =services.upower= and =services.power-profiles-daemon= (strix, xps15, t580; not spark, see the Decision) and drops =programs.hyprlock=. The spark host keeps no Noctalia settings. The blueman service stays until a seat check of Noctalia's Bluetooth panel. The greeter finds sessions through =XDG_DATA_DIRS=, which NixOS sets to the =sessionData.desktops= path (sessions on the pin: sway, niri, hyprland, hyprland-uwsm).
 
 * Validation
 Static checks on strix, branch =noctalia= (uncommitted tree), [2026-12-08 Tue].
@@ -365,16 +368,35 @@ Spark seat, second round [2026-12-08 Tue] (=9012985=, Noctalia started by each c
 - Pass, as reported by the user: checks 4–8 of the seat checklist in Hyprland (uwsm), niri, sway and plain Hyprland, including the logout from each session to the next. The =$mod+x= launch mode showed no overlay; it was removed.
 - Pass: after a theme change in the Noctalia GUI, =~/.local/state/noctalia/settings.toml= on spark is still a symbolic link to =wayland/noctalia/settings.toml=, and =git status= shows that file as modified. Noctalia rewrote the whole file: it removed the header comment, added =config_version = 20=, the theme (=community_palette = "Oxocarbon"=), and =[lockscreen_widgets]= state with a login box for output =HDMI-A-1= at 2560x1440. No location data.
 
+Shared NixOS rollout, static checks on xps15, branch =noctalia= (uncommitted tree), [2026-12-08 Tue]:
+- =nix eval --impure= of =nixosConfigurations.{xps15,strix,spark}.config= exits 0: GDM false; greeter and greetd true; xkb =ie,us grp:shifts_toggle=; =defaultSession= =sway=; Hyprland (uwsm) and niri true; hyprlock false; greetd keyring true; =noctalia= and =kanshi= in system packages (positive control for the package check), waybar and kitty not. upower and power-profiles-daemon are true on xps15 and strix, false on spark.
+- =t580= fails with =attribute 'inputs' missing=, the same error as at =61043e2= (task 22ccf9d4).
+- =homeConfigurations.{default,spark}= evaluate; their packages have =foot= (control) and neither =noctalia= nor =kanshi=; =~/.config/kanshi/config= is linked; no user service for Noctalia or kanshi.
+- On the xps15 seat in sway (before this rollout, with kanshi from Home Manager): kanshi applies =docked= and =internal= on dock and undock with no key (user check).
+
+xps15 seat after the shared NixOS rollout ([2026-12-08 Tue], =nixos-rebuild boot=, reboot, then =nos= for the greeter pin):
+- First Hyprland login: Hyprland warned that DP-7 overlapped another display. Cause: Hyprland ran the LG monitors at scale 1.6, not the profile's 1.625 (3840 / 1.625 is not a whole number of logical pixels), so the positions computed for 1.625 overlapped by 21–37 px. Fix: the =docked= profile uses scale 1.6 with positions from the 1.6 sizes; an overlap check of =hyprctl monitors= finds none (control: the same check on the old positions reports three overlaps).
+- The first greeter showed on all four outputs, with the pointer and password field on the left rotated monitor. With =settings.output.name= pinned to the centre monitor, it shows only there (user check).
+- In Hyprland (=.tmp/hypr-check.sh= before and after =hyprctl reload=): kanshi runs, profile =docked=; the layout is unchanged by the reload; =hyprctl devices= lists =moergo-glove80-left-keyboard= with =English (US)= and =at-translated-set-2-keyboard= with =Irish=. The user reports the key test, and dock and undock, as expected.
+- =niri validate -c wayland/niri/config.kdl= exits 0 with =spawn-at-startup "kanshi"= added (control: an unknown node exits 1). In niri and again in Hyprland, dock and undock apply the matching profile with no key (user check).
+- Hyprland workspace rules copy the sway workspace-to-output assignments, with the desk monitors by =desc:= (connector names changed from DP-5..7 to DP-8..10 after a re-dock); =hyprctl workspacerules= lists all 20. Sway's =workspace 33= was a typo for 13.
+- Emacs looked resampled in Hyprland: the default nixpkgs =emacs= is an X11 (Lucid) build, so it ran under XWayland (=hyprctl clients=: =xwayland: true=), which Hyprland draws at scale 1 and stretches to 1.6. =editors/emacs/emacs.nix= uses =emacs-pgtk= on Linux; after =hms= and a daemon restart, =window-system= is =pgtk=, =xwayland: false=, and the user reports sharp text. Darwin keeps the default build: there =withNS= takes precedence in =make-emacs.nix=, so =emacs-pgtk= would be the same native macOS build with GTK3 added.
+
 * Open questions
-** OPEN How does a key choose a kanshi profile?
-Noctalia shows no sway mode or Hyprland submap, so a mode-based menu gives no hint. Options to settle on xps15: a key that cycles profiles with =kanshictl switch=; separate keys per profile; or a picker (for example a Noctalia launcher provider or plugin, not yet checked).
+** DECIDED How does a key choose a kanshi profile?
+:PROPERTIES:
+:DECIDED: [2026-12-08 Tue 20:00]
+:END:
+Decision: no key. kanshi applies =docked= or =internal= when a monitor is connected or disconnected, and the sway display mode and its three bindings are removed. (settled: user-directed -- a key for laptop panel only while docked was declined)
+
+Noctalia shows no sway mode or Hyprland submap, so a mode-based menu gives no hint. =kanshictl switch= accepts only a profile whose outputs are all connected (kanshi 1.9.0 on xps15: =switch internal= while docked exits 1 with "Profile does not match the current output configuration"), so a laptop-panel-only key would need a third profile.
 ** DECIDED Keyboard layouts and switching
 :PROPERTIES:
 :DECIDED: [2026-12-08 Tue 15:57]
 :END:
 Decision: =ie,us= on every host, both Shift keys together (=grp:shifts_toggle=) to switch, in the greeter and in all three compositors; sway and Hyprland put =us= first on the MoErgo Glove80, whose firmware assumes a US host layout. This replaces a first decision of =us= on xps15 and =ie= elsewhere: the layout follows the keyboard, not the host. (settled: user-directed -- switch key chosen over Alt+Shift, Right Ctrl and Menu)
 
-- Greeter :: one keymap for all keyboards, from =[keyboard]= in =greeter.toml=, else =XKB_DEFAULT_*=, else =XkbLayout= / =XkbOptions= in =/etc/X11/xorg.conf.d= (greeter =docs/user/input.md=). NixOS writes =/etc/X11/xorg.conf.d/00-keyboard.conf= from =services.xserver.xkb= (=services/misc/graphical-desktop.nix=), so no greeter setting: any greeter =settings= value makes NixOS overwrite =greeter.toml=, which holds the last session, at each activation and boot (module option description).
+- Greeter :: one keymap for all keyboards, from =[keyboard]= in =greeter.toml=, else =XKB_DEFAULT_*=, else =XkbLayout= / =XkbOptions= in =/etc/X11/xorg.conf.d= (greeter =docs/user/input.md=). NixOS writes =/etc/X11/xorg.conf.d/00-keyboard.conf= from =services.xserver.xkb= (=services/misc/graphical-desktop.nix=), so no greeter keyboard setting. The module option description warns that =settings= overwrites =greeter.toml= with the last session in it; in noctalia-greeter 1.7 the last session is in =sync.toml= and =greeter.toml= is declarative (upstream =docs/user/configuration.md=), so other settings are safe: =nixos-desktop.nix= pins the greeter to the centre desk monitor with =settings.output.name= (user-directed, over =eDP-1=, which overrides the greeter's lid handling).
 - niri 26.04 :: no per-device keyboard settings ("Currently, there's no way to configure specific devices individually", niri input docs). Its empty =xkb {}= takes the system layouts from =org.freedesktop.locale1=; systemd-localed reads the same =00-keyboard.conf=.
 - sway :: =input "5824:10203:MoErgo_Glove80_Left_Keyboard"= (identifier from =swaymsg -t get_inputs=, given by the user).
 - Hyprland :: =hl.device= with name =moergo-glove80-left-keyboard=, derived from the device name; checked with =hyprctl devices= on xps15 after rollout (plan task 9d5b2754).
