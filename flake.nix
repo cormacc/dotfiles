@@ -261,15 +261,16 @@
             cfgName = "minimal";
             inherit inputs system; };
         };
-        # DGX Spark: the core profile, the common sway desktop (for local
-        # debugging) and the agent harnesses, on our nixpkgs for aarch64-linux
-        # (the dgx-spark pin is for the NixOS host only). No editor, dev or
-        # desktop-application layers. `cfgName` must match the attribute: the
-        # `hms` alias builds `~/dotfiles#<cfgName>`.
+        # DGX Spark: the workstation profile without the work layer, on our
+        # nixpkgs for aarch64-linux (the dgx-spark pin is for the NixOS host
+        # only). foot is the sway terminal, because Ghostty's OpenGL renderer
+        # draws garbled output with the GB10 NVIDIA driver. `cfgName` must
+        # match the attribute: the `hms` alias builds `~/dotfiles#<cfgName>`.
         spark = home-manager.lib.homeManagerConfiguration {
           pkgs = mkLinuxPkgs "aarch64-linux";
           modules = [
             ./home.nix
+            { dotfiles.sway.terminal = "foot"; }
           ];
           extraSpecialArgs = {
             cfgName = "spark";
