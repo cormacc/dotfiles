@@ -129,10 +129,10 @@ On xps15, Bluetooth connections to a phone and a headset drop after a few second
 :CUSTOM_ID: 1402c8c6-577b-4780-ab40-0d308eff1efc
 :CREATED: [2026-12-08 Tue 22:49]
 :STARTED: [2026-12-08 Tue 22:49]
-:HANDOFF: spark serves Qwen4 with the prestonlogan recipe fast mode (qwen4-hibana-container.nix, watchdog restarts on 503); standard mode is vllm-qwen4-container.nix; services.lemonade is packaged but disabled. Remaining: an upstream PR or issue to graham33/nixos-dgx-spark, deferred by the user on 8 Dec 2026. Untested: the first-download paths (qwen4-pins.nix prefetch, the W3 download in the Hibana run script); the state was migrated from the trial.
+:HANDOFF: The spark model servers live in the private repository cormacc/nixos-spark-recipes (~/dev/nixos-spark-recipes; flake input spark-recipes, follows dgx-spark): services.qwen4 (mode fast = Hibana with a 503 watchdog, standard = vLLM) and services.lemonade with the lemonade-server package. spark sets services.qwen4 mode fast and services.lemonade disabled; the refactor kept the toplevel identical (9lrg6s0...). Remaining: an upstream PR or issue to graham33/nixos-dgx-spark, deferred by the user on 8 Dec 2026, which needs a licence answer for prestonlogan/Qwen4-35B-Single-DGX-Spark (no licence file). Untested: the first-download paths (the pins.nix prefetch, the W3 download in the Hibana run script); the state was migrated from the trial.
 :END:
 :LOGBOOK:
 - Created [2026-12-08 Tue 22:49]
 - State "STARTED" from "TODO" [2026-12-08 Tue 22:49]
 :END:
-Package and module in [[proj:hosts/spark/lemonade/README.md]]: lemond 2026.50.7 builds on aarch64-linux and serves on the GB10 through the Nix-built CUDA llama-server. The spark host enables services.lemonade with strix-like LAN settings. The README records the vLLM/Lemonade Qwen4 benchmark and the NVFP4-to-GGUF conversion. An upstream issue on graham33/nixos-dgx-spark is deferred.
+Package and module in cormacc/nixos-spark-recipes (docs/lemonade.md; moved from hosts/spark/lemonade on 9 Dec 2026): lemond 2026.50.7 builds on aarch64-linux and serves on the GB10 through the Nix-built CUDA llama-server. The spark host enables services.lemonade with strix-like LAN settings. The README records the vLLM/Lemonade Qwen4 benchmark and the NVFP4-to-GGUF conversion. An upstream issue on graham33/nixos-dgx-spark is deferred.

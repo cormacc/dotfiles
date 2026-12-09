@@ -3,7 +3,8 @@
 # Shares nixos-base.nix (user, locale, nix settings, GC, MooseFS, SSH) with
 # the other hosts. The GPU, the NVIDIA kernel and driver, CUDA, Podman, fwupd
 # and the DGX Dashboard come from the upstream hardware.dgx-spark module
-# (github:graham33/nixos-dgx-spark). flake.nix evaluates this host with that
+# (github:graham33/nixos-dgx-spark); services.qwen4 and services.lemonade
+# come from the spark-recipes input. flake.nix evaluates this host with that
 # flake's nixpkgs, not ours; see the comment on nixosConfigurations.spark.
 { inputs, ... }:
 
@@ -12,11 +13,6 @@
     # The common desktop (greeter, sessions, Noctalia, audio): the Spark is
     # also a workstation.
     ../../nixos-desktop.nix
-    # The Qwen4 server on port 8000: fast mode (Hibana). Import
-    # ./vllm-qwen4-container.nix (standard mode, vLLM) instead to switch;
-    # both cannot run at once.
-    ./qwen4-hibana-container.nix
-    ./lemonade/module.nix
   ];
 
   hardware.dgx-spark.enable = true;
@@ -65,10 +61,19 @@
   # herdr-app sessions alive after SSH logout, as on strix.
   users.users.cormacc.linger = true;
 
+  # The Qwen4 server on port 8000 for the LAN. Fast mode (Hibana) decodes
+  # 1.6-1.8 times faster than "standard" (vLLM) with a small quality cost;
+  # see the spark-recipes README.
+  services.qwen4 = {
+    enable = true;
+    mode = "fast";
+    openFirewall = true;
+  };
+
   # Lemonade (lemond) on the CUDA llama.cpp engine, with the same LAN-facing
   # settings as strix (hosts/strix/nixos-configuration.nix), so that clients
-  # can use either host. Off: the vLLM container serves Qwen4 faster and holds
-  # ~73 GB of the unified memory, so both cannot keep Qwen4 loaded.
+  # can use either host. Off: services.qwen4 serves Qwen4 faster and holds
+  # 73-81 GB of the unified memory, so both cannot keep Qwen4 loaded.
   services.lemonade = {
     enable = false;
     host = "0.0.0.0";

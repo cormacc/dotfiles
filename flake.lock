@@ -790,7 +790,8 @@
         "nixpkgs-spacemacs": "nixpkgs-spacemacs",
         "nur": "nur",
         "pi": "pi",
-        "rust-overlay": "rust-overlay"
+        "rust-overlay": "rust-overlay",
+        "spark-recipes": "spark-recipes"
       }
     },
     "rust-overlay": {
@@ -811,6 +812,26 @@
         "owner": "oxalica",
         "repo": "rust-overlay",
         "type": "github"
+      }
+    },
+    "spark-recipes": {
+      "inputs": {
+        "dgx-spark": [
+          "dgx-spark"
+        ]
+      },
+      "locked": {
+        "lastModified": 1796803851,
+        "narHash": "sha256-FqoEhBUxYWZFedhFZ2HCyej4wumpJccap1WvXvGVXvM=",
+        "ref": "refs/heads/main",
+        "rev": "f39d51058f9466428dff5b3d6a571d1254247499",
+        "revCount": 1,
+        "type": "git",
+        "url": "ssh://git@github.com/cormacc/nixos-spark-recipes"
+      },
+      "original": {
+        "type": "git",
+        "url": "ssh://git@github.com/cormacc/nixos-spark-recipes"
       }
     },
     "systems": {
