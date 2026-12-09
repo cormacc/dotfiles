@@ -98,7 +98,7 @@ end)
 -- Refer to https://wiki.hypr.land/configuring/core/config-options/
 hl.config({
     general = {
-        gaps_in  = 3,
+        gaps_in  = 2,
         gaps_out = 10,
 
         border_size = 2,
