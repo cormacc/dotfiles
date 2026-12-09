@@ -821,17 +821,17 @@
         ]
       },
       "locked": {
-        "lastModified": 1796803851,
-        "narHash": "sha256-FqoEhBUxYWZFedhFZ2HCyej4wumpJccap1WvXvGVXvM=",
-        "ref": "refs/heads/main",
-        "rev": "f39d51058f9466428dff5b3d6a571d1254247499",
-        "revCount": 1,
-        "type": "git",
-        "url": "ssh://git@github.com/cormacc/nixos-spark-recipes"
+        "lastModified": 1796805451,
+        "narHash": "sha256-Fc3jDW0Zl1olMC6bk4182Twrw5fMHjTYWTAWhelZKwk=",
+        "owner": "cormacc",
+        "repo": "nixos-spark-recipes",
+        "rev": "1e9f40ed3c7248dd5be2f8cd4e8b8cf4d43dce69",
+        "type": "github"
       },
       "original": {
-        "type": "git",
-        "url": "ssh://git@github.com/cormacc/nixos-spark-recipes"
+        "owner": "cormacc",
+        "repo": "nixos-spark-recipes",
+        "type": "github"
       }
     },
     "systems": {
