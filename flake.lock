@@ -821,11 +821,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796805451,
-        "narHash": "sha256-Fc3jDW0Zl1olMC6bk4182Twrw5fMHjTYWTAWhelZKwk=",
+        "lastModified": 1796826005,
+        "narHash": "sha256-jUSUVsTay/D60dtiVeoKdF8ePKHsPrFBsjGJuLrsv7s=",
         "owner": "cormacc",
         "repo": "nixos-spark-recipes",
-        "rev": "1e9f40ed3c7248dd5be2f8cd4e8b8cf4d43dce69",
+        "rev": "e7bd4217ae14327002ae3ce79483258edb7ffd1e",
         "type": "github"
       },
       "original": {

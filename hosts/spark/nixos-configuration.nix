@@ -70,6 +70,15 @@
     openFirewall = true;
   };
 
+  # Qwen3.8-Flash-Next (Hibana) on port 8888 for the LAN. It needs most of
+  # the unified memory, as services.qwen4 does, so it does not start at boot:
+  # stop podman-qwen4-hibana, then start podman-flashnext-hibana.
+  services.flashnext = {
+    enable = true;
+    autoStart = false;
+    openFirewall = true;
+  };
+
   # Lemonade (lemond) on the CUDA llama.cpp engine, with the same LAN-facing
   # settings as strix (hosts/strix/nixos-configuration.nix), so that clients
   # can use either host. Off: services.qwen4 serves Qwen4 faster and holds
