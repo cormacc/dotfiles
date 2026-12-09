@@ -196,7 +196,8 @@ CLOSED: [2026-12-07 Mon 00:17]
 :END:
 Acceptance criteria: README.org lists the spark host and its build and deploy commands; AGENTS.md states why spark uses the dgx-spark nixpkgs and must not follow ours.
 
-** TODO Move Qwen4 serving to the native upstream vLLM module
+** CANCELLED Move Qwen4 serving to the native upstream vLLM module
+CLOSED: [2026-12-09 Wed 00:07]
 :PROPERTIES:
 :CUSTOM_ID: 72718c20-ab15-4934-8789-bce521c3ebd8
 :CREATED: [2026-12-06 Sun 23:28]
@@ -204,8 +205,11 @@ Acceptance criteria: README.org lists the spark host and its build and deploy co
 :END:
 :LOGBOOK:
 - Created [2026-12-06 Sun 23:28]
+- State "CANCELLED" from "TODO" [2026-12-09 Wed 00:07]
 :END:
 Acceptance criteria: services.vllm.instances serves the same model on port 8000 from the nixpkgs vLLM; the container unit and its image are removed; pi prompts through the spark provider still complete. Start when the vLLM in the dgx-spark nixpkgs pin lists qwen4_moe among its supported architectures.
+
+Cancelled 2026-12-09: the spark serves Qwen4 with the prestonlogan/Qwen4-35B-Single-DGX-Spark recipe (hosts/spark/vllm-qwen4-container.nix), which needs the pinned image's vLLM development build (0.1.dev26393+gf247de72b) and patches seven of its files, checked by hash, for DFlash2. A nixpkgs vLLM with qwen4_moe alone would serve at the old baseline speed.
 
 * Implementation
 ** DGX OS baseline (plan task 1, owner)
