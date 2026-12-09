@@ -12,8 +12,10 @@
     # The common desktop (greeter, sessions, Noctalia, audio): the Spark is
     # also a workstation.
     ../../nixos-desktop.nix
-    # The Qwen4 server (vLLM, port 8000).
-    ./vllm-qwen4-container.nix
+    # The Qwen4 server on port 8000: fast mode (Hibana). Import
+    # ./vllm-qwen4-container.nix (standard mode, vLLM) instead to switch;
+    # both cannot run at once.
+    ./qwen4-hibana-container.nix
     ./lemonade/module.nix
   ];
 
