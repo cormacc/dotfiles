@@ -230,7 +230,6 @@ CLOSED: [2026-12-06 Sun 22:03]
 :END:
 #+IMPORT: [[plan:2026-10-21-remove-hermes-from-all-hosts.org]]
 The owner abandoned Hermes on 2026-10-21. Remove the hermes-agent flake input, overlay and NixOS module (nas, xps15), the services.hermes-agent block and /opt/homelab-agent mount in hosts/odroid-h4/homelab-agent.nix, the disabled Python UniFi unit, hermes-agent in dev/dev-linux.nix, the hermes-desktop cask, and Hermes mentions in docs. Keep hosts/odroid-h4/sudo-authorization.nix (global sudo ticket). The NAS switch unblocks the homelab-agent UniFi collector task. Record /var/lib/hermes and container state before deletion; deletion needs separate approval.
-
 ** CANCELLED Modernise Hyprland config for 0.57 Lua, aligned with sway :hyprland:wayland:
 CLOSED: [2026-12-08 Tue 19:47]
 :PROPERTIES:
@@ -249,3 +248,20 @@ CLOSED: [2026-12-08 Tue 19:47]
 :END:
 #+IMPORT: [[plan:2026-12-07-modernise-hyprland-config.org]]
 Replace the dead hyprlang config with a Lua config based on the upstream 0.57 example; keep sway keybinding and desktop semantics.
+
+** DONE Install NixOS on the DGX Spark as a LAN inference host :spark:inference:
+CLOSED: [2026-12-11 Fri 11:44]
+:PROPERTIES:
+:CUSTOM_ID: 793acaa5-bbba-4975-a2e7-5db22ee12a04
+:CREATED: [2026-12-06 Sun 23:17]
+:STARTED: [2026-12-06 Sun 23:17]
+:ARCHIVED: [2026-12-11 Fri 11:44]
+:ARCHIVE_OLPATH: Improvements
+:END:
+:LOGBOOK:
+- Created [2026-12-06 Sun 23:17]
+- State "STARTED" from "TODO" [2026-12-06 Sun 23:17]
+- State "DONE" from "STARTED" [2026-12-11 Fri 11:44]
+:END:
+#+IMPORT: [[plan:2026-12-06-install-nixos-on-the-dgx-spark.org]]
+Replace stock DGX OS on the NVIDIA DGX Spark (GB10, aarch64) with NixOS built on graham33/nixos-dgx-spark, managed like strix, serving local models over an OpenAI-compatible LAN API for the agent harnesses. No Open WebUI here: strix keeps the only instance. Detail in the linked change-record.
