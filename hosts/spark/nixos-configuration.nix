@@ -6,7 +6,7 @@
 # (github:graham33/nixos-dgx-spark); services.qwen4 and services.lemonade
 # come from the spark-recipes input. flake.nix evaluates this host with that
 # flake's nixpkgs, not ours; see the comment on nixosConfigurations.spark.
-{ inputs, ... }:
+{ inputs, lib, ... }:
 
 {
   imports = [
@@ -104,6 +104,31 @@
     # also what auto-tune picks on strix. Measured on the Spark: the load at
     # this size uses about 70 GB of the 121 GB.
     recipeOptions."builtin.Qwen4-35B-A3B-GGUF".ctx_size = 1048576;
+  };
+
+  # aarch64-linux remote builder for the hosts that import
+  # nixos-spark-builder.nix. nix-ssh gets only the Nix daemon (ForceCommand),
+  # not a shell; it must be trusted so that the Spark accepts unsigned
+  # derivations and inputs from the client daemons.
+  nix.sshServe = {
+    enable = true;
+    write = true;
+    trusted = true;
+    protocol = "ssh-ng";
+    keys = lib.splitString "\n" (lib.removeSuffix "\n" (builtins.readFile ./nix-builder-keys));
+  };
+
+  # Every build on the Spark, remote or local, runs in the nix-daemon cgroup.
+  # An uncapped aarch64 source build beside the resident model has hung the
+  # Spark (design/log/2026-12-06-install-nixos-on-the-dgx-spark.org,
+  # Gotchas), so cap the cgroup below the memory that Qwen4 leaves free.
+  # No MemoryHigh: it throttled an over-limit build until it stalled instead
+  # of failing (design/log/2026-12-11-spark-remote-builder.org). At MemoryMax
+  # the kernel reclaims page cache first, then kills the build.
+  # OOMPolicy=continue keeps the daemon running when the kernel kills a build.
+  systemd.services.nix-daemon.serviceConfig = {
+    MemoryMax = "24G";
+    OOMPolicy = "continue";
   };
 
   # Fresh install from the dgx-spark nixpkgs pin. Do not change after install.

@@ -248,7 +248,6 @@ CLOSED: [2026-12-08 Tue 19:47]
 :END:
 #+IMPORT: [[plan:2026-12-07-modernise-hyprland-config.org]]
 Replace the dead hyprlang config with a Lua config based on the upstream 0.57 example; keep sway keybinding and desktop semantics.
-
 ** DONE Install NixOS on the DGX Spark as a LAN inference host :spark:inference:
 CLOSED: [2026-12-11 Fri 11:44]
 :PROPERTIES:
@@ -265,3 +264,20 @@ CLOSED: [2026-12-11 Fri 11:44]
 :END:
 #+IMPORT: [[plan:2026-12-06-install-nixos-on-the-dgx-spark.org]]
 Replace stock DGX OS on the NVIDIA DGX Spark (GB10, aarch64) with NixOS built on graham33/nixos-dgx-spark, managed like strix, serving local models over an OpenAI-compatible LAN API for the agent harnesses. No Open WebUI here: strix keeps the only instance. Detail in the linked change-record.
+
+** DONE Use the Spark as an aarch64-linux remote builder
+CLOSED: [2026-12-12 Sat 00:30]
+:PROPERTIES:
+:CUSTOM_ID: 804f6b36-0dbc-4bd9-a685-542e6cb4b42c
+:CREATED: [2026-12-11 Fri 11:43]
+:STARTED: [2026-12-11 Fri 21:50]
+:ARCHIVED: [2026-12-12 Sat 00:30]
+:ARCHIVE_OLPATH: Improvements
+:END:
+:LOGBOOK:
+- Created [2026-12-11 Fri 11:43]
+- State "STARTED" from "TODO" [2026-12-11 Fri 21:50]
+- State "DONE" from "STARTED" [2026-12-12 Sat 00:30]
+:END:
+#+IMPORT: [[plan:2026-12-11-spark-remote-builder.org]]
+Out of scope of [[plan:2026-12-06-install-nixos-on-the-dgx-spark.org]]. strix builds aarch64-linux derivations for the Spark only through =--build-on remote=. A Nix remote-builder entry for the Spark would let strix and the other hosts send aarch64 builds to it. Consider the unified memory that a resident model holds (see that record's * Gotchas).

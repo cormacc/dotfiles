@@ -124,16 +124,6 @@ On xps15, Bluetooth connections to a phone and a headset drop after a few second
 :END:
 Package and module in cormacc/nixos-spark-recipes (docs/lemonade.md; moved from hosts/spark/lemonade on 9 Dec 2026): lemond 2026.50.7 builds on aarch64-linux and serves on the GB10 through the Nix-built CUDA llama-server. The spark host enables services.lemonade with strix-like LAN settings. The README records the vLLM/Lemonade Qwen4 benchmark and the NVFP4-to-GGUF conversion. An upstream issue on graham33/nixos-dgx-spark is deferred.
 
-** TODO Use the Spark as an aarch64-linux remote builder
-:PROPERTIES:
-:CUSTOM_ID: 804f6b36-0dbc-4bd9-a685-542e6cb4b42c
-:CREATED: [2026-12-11 Fri 11:43]
-:END:
-:LOGBOOK:
-- Created [2026-12-11 Fri 11:43]
-:END:
-Out of scope of [[plan:2026-12-06-install-nixos-on-the-dgx-spark.org]]. strix builds aarch64-linux derivations for the Spark only through =--build-on remote=. A Nix remote-builder entry for the Spark would let strix and the other hosts send aarch64 builds to it. Consider the unified memory that a resident model holds (see that record's * Gotchas).
-
 ** TODO Find why pi -p --model lemonade/<id> sometimes reports the model as not found
 :PROPERTIES:
 :CUSTOM_ID: ad68805f-083c-488c-ac4b-4bd324917f50

@@ -1,0 +1,157 @@
+#+TITLE: Use the Spark as an aarch64-linux remote builder
+#+DATE: 2026-12-11 Fri
+#+PARENT: [[archive:804f6b36-0dbc-4bd9-a685-542e6cb4b42c][Use the Spark as an aarch64-linux remote builder]]
+#+SETUPFILE: ../../TASKS.setup.org
+#+STATUS: Complete
+#+SPEC: [[proj:README.org]]
+#+SESSION: pi:01a24d8c-e861-741c-a08a-7125447bc553 strix [2026-12-06 Sun 22:50]
+
+* Intent
+Let the Nix daemon on strix send aarch64-linux builds to the DGX Spark, so that aarch64 hosts (the Spark itself, and later the homelab edge Raspberry Pi 4 and the HC4s) build from strix without =--build-on remote=, and without a build that exhausts the Spark's unified memory and stops the resident model.
+
+* Summary
+*Level:* MVP · *Tests:* smoke · *Docs:* README
+
+Complete (2026-12-12). strix sends aarch64-linux builds to the Spark over =ssh-ng= as =nix-ssh= (=nixos-spark-builder.nix=); the Spark serves them through =nix.sshServe= and runs every build in the =nix-daemon.service= cgroup with =MemoryMax= 24G. A fresh aarch64 kernel built in 17.5 min beside the resident Qwen4; an over-limit build fails on strix and the model keeps serving.
+
+** Scope
+*** In scope
+- The Spark serves its Nix store over SSH for remote builds (=nix.sshServe=, protocol =ssh-ng=, user =nix-ssh=, trusted, keys only for the client Nix daemons).
+- A memory limit on the Spark's =nix-daemon.service= cgroup, which holds every build on the Spark, remote or local.
+- A NixOS client module (=nixos-spark-builder.nix=) with the =nix.buildMachines= entry, =nix.distributedBuilds= and =builders-use-substitutes=, and the Spark host key in =programs.ssh.knownHosts=. strix imports it.
+- The README Spark section: the builder, the key set-up and the limits.
+*** Out of scope
+- xps15 and t580 as clients: they import the module later when wanted; off the LAN, the builder is unreachable.
+- The homelab =nas= as a client, and the edge Pi 4 host itself (homelab task b2b4e80d). The homelab network-design row for the Spark changes when this task closes.
+- strix as an x86_64 builder for the Spark.
+- The stale =spark= entry in =cormacc='s =~/.ssh/known_hosts= on strix.
+- A binary cache served from the Spark.
+
+** Acceptance
+*** Core functionality
+- [x] From strix, as =cormacc=, a new aarch64-linux derivation builds without =--builders= or =--build-on=, and its output records =aarch64= from =uname -m=.
+- [x] The strix =nix.buildMachines= entry names =spark.internal=, =ssh-ng=, user =nix-ssh=, system =aarch64-linux=.
+- [x] On the Spark, =systemctl show nix-daemon.service= reports =MemoryMax= 24G, no =MemoryHigh=, and =OOMPolicy=continue=.
+- [x] An SSH login as =nix-ssh= to the Spark with the builder key gets no shell (the =ForceCommand= runs the Nix daemon).
+- [x] The README Spark section describes the builder, its key and its limits.
+*** Edge cases
+- [x] During a remote build of the edge-Pi-size test (a Linux kernel for aarch64, or another build that holds several GiB), =http://spark.internal:8000/health= returns 200 throughout.
+- [x] A build that exceeds =MemoryMax= fails on strix with an error; =nix-daemon.service= and the model server on the Spark keep running.
+- [x] With the Spark unreachable, an x86_64 build on strix still completes.
+*** Anti-criteria
+- [x] Must not: put a private key, a LAN address or a MAC address in this repository.
+- [x] Must not: give the builder key a shell or root on the Spark.
+- [x] Must not: change the drvPath of =xps15=, =t580= or the homelab =nas=. (=xps15= and =nas= unchanged; =t580= does not evaluate at HEAD either, task 22ccf9d4, so it was not compared.)
+
+** Decisions
+- =nix.sshServe= with a dedicated =nix-ssh= user, not =root= (settled: user-approved) :: the module sets =ForceCommand= to the Nix daemon and turns off forwarding and the TTY, so the key can only reach the store. =trusted = true= is needed so that the Spark accepts unsigned derivations and input paths from strix; a trusted user can still write any path to the store, so only the client daemons' keys are authorised.
+  Rejected:
+  - =root@spark.internal=, which the deploy already uses: a key in the strix daemon's hands would then be a root login on the Spark.
+  - A =nixremote= user with a shell and a hand-written =authorized_keys= =command== option: the same result with more custom configuration.
+- Limit builds with the =nix-daemon.service= cgroup (=MemoryMax= 24G, =OOMPolicy=continue=, no =MemoryHigh=), and =maxJobs= 4 in the client entry (settled: user-approved; =MemoryHigh= removed 2026-12-12, user-approved) :: with Qwen4 resident the Spark has 121 GiB total and 38 GiB available (measured 2026-12-11); the record of the install found that an uncapped aarch64 source build beside the model can hang the Spark ([[file:2026-12-06-install-nixos-on-the-dgx-spark.org][install record]], Gotchas). Builds run as children of the daemon, so its cgroup holds them; the limit also covers local builds on the Spark. =OOMPolicy=continue= stops systemd from stopping the whole daemon when the kernel kills one build. A fresh aarch64 kernel build fitted (plan task 4).
+  Rejected:
+  - =MemoryHigh= 20G below =MemoryMax=: it throttled an over-limit build at about 21 GiB until it stalled, so strix got no error (plan task 4). At =MemoryMax= the kernel reclaims page cache first, then kills the build.
+  - Nix =use-cgroups= with per-build limits: experimental (=cgroups= feature), and a per-build cap does not bound several builds together.
+  - Only =max-jobs= and =cores=: they bound processes, not memory.
+- A client module in this flake, imported by strix only (settled: user-approved) :: other hosts opt in with one import. The homelab =nas= can import it through =inputs.dotfiles= later.
+- The client key is a dedicated ed25519 key for the strix =root= account (=/root/.ssh/spark-builder=), created by the agent with the owner's sudo grant; only its public part enters this repository (settled: user-directed -- over owner creation).
+
+** Shipped
+- ADDED: =nixos-spark-builder.nix= (client module), =hosts/spark/nix-builder-keys=, =hosts/spark/ssh_host_ed25519_key.pub=.
+- MODIFIED: =hosts/spark/nixos-configuration.nix= (=nix.sshServe=, =nix-daemon.service= =MemoryMax= and =OOMPolicy=); =flake.nix= (strix imports the client module); =README.org= (Spark section: remote builder, client opt-in).
+
+** Gotchas
+- =stress-ng --vm= respawns its worker after each OOM kill and reports success, so it cannot show that an over-limit build fails; =head -c 30G /dev/zero | tail -n 1= can.
+
+** Follow-ups
+- Homelab: the Spark bullet in =design/home-network-infrastructure.org= says the remote-builder role is not configured.
+
+* Plan
+** DONE Create the strix builder key
+CLOSED: [2026-12-11 Fri 23:11]
+:PROPERTIES:
+:CUSTOM_ID: 2d23aabb-eeed-42ee-a519-03f2754d18da
+:CREATED: [2026-12-11 Fri 21:52]
+:END:
+:LOGBOOK:
+- Created [2026-12-11 Fri 21:52]
+- State "DONE" from "TODO" [2026-12-11 Fri 23:11]
+:END:
+Acceptance criteria: =/root/.ssh/spark-builder= exists on strix, ed25519, mode 0600, without a passphrase (the daemon cannot answer one); the public key is in =hosts/spark/=. The agent creates it with an owner-granted sudo ticket.
+
+** DONE Serve the Spark store over ssh-ng and limit the daemon memory
+CLOSED: [2026-12-11 Fri 23:23]
+:PROPERTIES:
+:CUSTOM_ID: 2eebeb94-8c2d-4622-b187-61209960b5bd
+:CREATED: [2026-12-11 Fri 21:52]
+:BLOCKED-BY: task:2d23aabb-eeed-42ee-a519-03f2754d18da
+:STARTED: [2026-12-11 Fri 23:11]
+:END:
+:LOGBOOK:
+- Created [2026-12-11 Fri 21:52]
+- State "STARTED" from "TODO" [2026-12-11 Fri 23:11]
+- State "DONE" from "STARTED" [2026-12-11 Fri 23:23]
+:END:
+Acceptance criteria: =hosts/spark/nixos-configuration.nix= sets =nix.sshServe= (=enable=, =write=, =trusted=, =protocol= ="ssh-ng"=, =keys= from a public key file in =hosts/spark/=) and =systemd.services.nix-daemon.serviceConfig= =MemoryMax=, =OOMPolicy=; =nixosConfigurations.spark= evaluates; the owner-approved switch on the Spark succeeds; =systemctl show nix-daemon.service= reports the limits; =ssh -i <key> nix-ssh@spark.internal= gets no shell. Must not: change another host's drvPath.
+
+** DONE Add the spark builder client module and import it on strix
+CLOSED: [2026-12-11 Fri 23:27]
+:PROPERTIES:
+:CUSTOM_ID: bd6e0776-4697-4b01-a162-b9d087ee10b2
+:CREATED: [2026-12-11 Fri 21:52]
+:BLOCKED-BY: task:2eebeb94-8c2d-4622-b187-61209960b5bd
+:STARTED: [2026-12-11 Fri 23:23]
+:END:
+:LOGBOOK:
+- Created [2026-12-11 Fri 21:52]
+- State "STARTED" from "TODO" [2026-12-11 Fri 23:23]
+- State "DONE" from "STARTED" [2026-12-11 Fri 23:27]
+:END:
+Acceptance criteria: =nixos-spark-builder.nix= sets =nix.distributedBuilds=, =nix.settings.builders-use-substitutes=, one =nix.buildMachines= entry (=spark.internal=, =ssh-ng=, =nix-ssh=, =/root/.ssh/spark-builder=, =aarch64-linux=, =maxJobs= 4, the Spark's =system-features=, =publicHostKey=) and =programs.ssh.knownHosts= for =spark.internal=; strix imports it; after the owner-approved switch, a new aarch64-linux derivation from strix builds and records =aarch64= and its =NIX_BUILD_CORES=. Must not: change the drvPath of =xps15=, =t580= or the homelab =nas=. The Spark's =system-features= (2026-12-11): =benchmark big-parallel gccarch-armv8-a kvm nixos-test=.
+
+** DONE Measure a large remote build beside the resident model
+CLOSED: [2026-12-12 Sat 00:29]
+:PROPERTIES:
+:CUSTOM_ID: fe20f8fd-51b4-4f63-940b-35995943c607
+:CREATED: [2026-12-11 Fri 21:52]
+:BLOCKED-BY: task:bd6e0776-4697-4b01-a162-b9d087ee10b2
+:STARTED: [2026-12-11 Fri 23:27]
+:END:
+:LOGBOOK:
+- Created [2026-12-11 Fri 21:52]
+- State "STARTED" from "TODO" [2026-12-11 Fri 23:27]
+- State "DONE" from "STARTED" [2026-12-12 Sat 00:29]
+:END:
+Acceptance criteria: an aarch64 kernel build (forced with =--rebuild= or a changed derivation) from strix completes or fails within the limit; the peak =memory.peak= of =nix-daemon.service= and the Qwen4 =/health= results during the build are in * Implementation; a deliberate over-limit build fails on strix while the daemon and the model keep running. Adjust the limits in plan task 2's file if the kernel does not fit.
+
+** DONE Document the Spark builder in README.org
+CLOSED: [2026-12-12 Sat 00:29]
+:PROPERTIES:
+:CUSTOM_ID: 2b805650-6c52-4f72-a169-f338d9e4e6b9
+:CREATED: [2026-12-11 Fri 21:52]
+:BLOCKED-BY: task:bd6e0776-4697-4b01-a162-b9d087ee10b2
+:STARTED: [2026-12-12 Sat 00:29]
+:END:
+:LOGBOOK:
+- Created [2026-12-11 Fri 21:52]
+- State "STARTED" from "TODO" [2026-12-12 Sat 00:29]
+- State "DONE" from "STARTED" [2026-12-12 Sat 00:29]
+:END:
+Acceptance criteria: the README Spark section states the builder entry, the key path and its creation, the memory limits and why they exist, and how another host opts in.
+
+* Implementation
+** Spark (plan task 2)
+- =hosts/spark/nixos-configuration.nix= sets =nix.sshServe= with the keys from =hosts/spark/nix-builder-keys=, and the =nix-daemon.service= limits. Switched 2026-12-12 without =MemoryHigh= (generation =2v3423h2=); =systemctl show= reports =MemoryHigh=infinity=, =MemoryMax= 25769803776, =OOMPolicy=continue=.
+- An SSH login as =nix-ssh= with the builder key and the command =id= printed no =uid== line; the forced =nix-daemon --stdio= ended with "unexpected end-of-file" at the end of stdin.
+** strix client (plan task 3)
+- =nixos-spark-builder.nix=, imported by strix in =flake.nix=; the Spark host key is in =hosts/spark/ssh_host_ed25519_key.pub=. =/etc/nix/machines= on strix: =ssh-ng://nix-ssh@spark.internal aarch64-linux /root/.ssh/spark-builder 4 1 benchmark,big-parallel,gccarch-armv8-a,kvm,nixos-test=.
+- A new aarch64-linux derivation from strix as =cormacc= built on the Spark and recorded =arch=aarch64=, =NIX_BUILD_CORES=20= (the Spark's core count; strix has 32) and the cgroup =/system.slice/nix-daemon.service=: builds through =nix-ssh= run under the daemon limits.
+- With an unreachable builder (=--builders= override), an x86_64 derivation still built locally; an aarch64 one failed with "failed to start SSH connection".
+- drvPaths unchanged: =xps15=, =spark= (by the client module), homelab =nas= with =--override-input dotfiles=. =t580= does not evaluate at HEAD either (task 22ccf9d4).
+** Load tests beside Qwen4 (plan task 4, 2026-12-11/12)
+Sampled every 15 s from strix (=nix-daemon.service= cgroup =memory.current=/=memory.peak=, =MemAvailable=, Qwen4 =/health=).
+- Kernel: a fresh aarch64 =linux-6.18.66= (strix nixpkgs pin, =make -j20=) built from strix in 17.5 min. Cgroup peak 20.01 GiB, mostly page cache (anon 10 MiB, file 1.7 GiB at the end); =memory.events=: =high= 558, =max= 0, =oom_kill= 0. =MemAvailable= minimum 33.4 GiB; =/health= 200 in all 86 samples.
+- Over-limit: =stress-ng --vm-bytes 30G --vm-keep --vm-populate=. =MemoryHigh= throttled it at about 21 GiB, where it grew about 1.2 MiB/s; it did not reach =MemoryMax= (24 GiB) and ran past its own 300 s timeout, so the build stalled instead of failing (=high= 42289, =max= 0, =oom_kill= 0). =MemAvailable= minimum 17.1 GiB; =/health= 200 in all 27 samples. Stopping the =nix build= client on strix ended the remote build and released the memory.
+- Over-limit, without =MemoryHigh= (2026-12-12): =head -c 30G /dev/zero | tail -n 1= (=tail= buffers the whole newline-free input). The cgroup reached 24 GiB in 4 min; the kernel killed =tail= (=CONSTRAINT_MEMCG=, =oom_memcg=/system.slice/nix-daemon.service=), and =nix build= on strix exited 1 with "builder failed with exit code 1". =nix-daemon.service= and =podman-qwen4-hibana= stayed active; =MemAvailable= minimum 15.4 GiB; =/health= 200 in all 16 samples. The =stress-ng= probe is not usable for this check: it respawns its worker after each OOM kill and reports success.
+
+* Open questions

@@ -200,6 +200,7 @@
             ./nixos-boot-default.nix
             ./nixos-workstation.nix
             ./nixos-gaming.nix
+            ./nixos-spark-builder.nix
           ];
         };
         # NVIDIA DGX Spark (GB10, aarch64-linux) -- LAN inference host,
