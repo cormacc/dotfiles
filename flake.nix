@@ -112,7 +112,7 @@
       #Not sure whether this last one is in use...
       "https://cache.numtide.com"
     ];
-    extra-trusted-gpg-public-keys = [
+    extra-trusted-public-keys = [
       "cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY="
       "nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs="
       "niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g="
@@ -231,7 +231,10 @@
           ];
         };
         t580 = nixpkgs.lib.nixosSystem {
-          specialArgs = { hostName = "t580"; };
+          specialArgs = {
+            inherit inputs;
+            hostName = "t580";
+          };
           modules = [
             # If re-enabling nvidia on t580, import ./nixos-nvidia.nix and
             # set `dotfiles.nvidia.legacy = true;` -- it has a pre-Turing

@@ -1,7 +1,7 @@
 # Shared list of nix substituters and trusted public keys.
 #
 # Single source of truth consumed by:
-#   - flake.nix              (nixConfig.extra-substituters / extra-trusted-gpg-public-keys)
+#   - flake.nix              (nixConfig.extra-substituters / extra-trusted-public-keys)
 #   - nixos-base.nix         (nix.settings.substituters / trusted-public-keys)
 #   - darwin-configuration.nix (nix.settings.substituters / trusted-public-keys)
 #
