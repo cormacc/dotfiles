@@ -109,14 +109,12 @@ in
       '') (lib.attrNames herdrPlugins) + ''
 
         # herdr-app writes a default keys.json whenever the file is missing,
-        # so a plain file here is app-written: keep it aside with a timestamp.
-        # A foreign symlink is still rejected.
+        # so a plain file here is app-written and home.file's force replaces
+        # it. A foreign symlink is still rejected.
         keys="${herdrAppConfig}/keys.json"
-        if [ -f "$keys" ] && [ ! -L "$keys" ]; then
-          run mv "$keys" "$keys.pre-hm-$(date +%Y%m%d%H%M%S)"
-          echo "Moved app-written $keys aside" >&2
+        if [ -L "$keys" ] || [ ! -f "$keys" ]; then
+          check_herdr_leaf app "$keys" "${agentsRoot}/herdr-app/keys.${herdrAppKeysPlatform}.json"
         fi
-        check_herdr_leaf app "$keys" "${agentsRoot}/herdr-app/keys.${herdrAppKeysPlatform}.json"
       '');
 
     # Herdr keeps plugin registration in its own registry, which no Home
@@ -163,7 +161,9 @@ in
     # filter. Non-fatal: a failure warns rather than aborting activation.
     home.activation.installPiSettingsGitFilter =
       lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-        if [ -f "${agentsRoot}/install-git-filter.sh" ]; then
+        if [[ -v DRY_RUN ]]; then
+          echo "Would run ${agentsRoot}/install-git-filter.sh"
+        elif [ -f "${agentsRoot}/install-git-filter.sh" ]; then
           # cd into the submodule: the script resolves its target from
           # `git rev-parse --show-toplevel`, and activation's cwd is $HOME.
           if ! (cd "${agentsRoot}" && \
@@ -204,6 +204,10 @@ in
             return 0
           fi
 
+          if [[ -v DRY_RUN ]]; then
+            echo "Would install local pi extension npm deps for $label"
+            return 0
+          fi
           echo "Installing local pi extension npm deps for $label"
           (cd "$dir" && ${pkgs.nodejs}/bin/npm install --omit=dev --package-lock=false --ignore-scripts --no-audit --no-fund)
           mkdir -p "$node_modules"
@@ -356,7 +360,10 @@ in
 
       # Herdr desktop app key bindings, from the platform's key table.
       # Out-of-store, so app writes land here for review.
-      "${config.home.homeDirectory}/.config/herdr-app/keys.json" = link "${agentsRoot}/herdr-app/keys.${herdrAppKeysPlatform}.json";
+      # force: herdr-app writes a default file here whenever the link is
+      # missing, and checkHerdrLeaves still rejects a foreign symlink.
+      "${config.home.homeDirectory}/.config/herdr-app/keys.json" =
+        link "${agentsRoot}/herdr-app/keys.${herdrAppKeysPlatform}.json" // { force = true; };
     };
   };
 }
