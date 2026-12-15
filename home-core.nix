@@ -119,9 +119,10 @@ in
         AddKeysToAgent = "yes";
         IdentityFile = "~/.ssh/id_ed25519_personal";
       };
-      # Personal Lightsail box hosting a self-hosted GitLab instance.
-      gitlab = {
-        HostName = "${gitlabHost}";
+      # Personal Lightsail box hosting a self-hosted GitLab instance. GITLAB
+      # is optional, and an empty HostName makes ssh reject the whole file.
+      gitlab = lib.mkIf (gitlabHost != "") {
+        HostName = gitlabHost;
         Port = 1022;
         User = "ec2-user";
         IdentityFile = "~/.ssh/LightsailDefaultKey-eu-west-1.pem";
