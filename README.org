@@ -480,14 +480,14 @@ HM has no built-in rollback. To activate an older generation, run the
 
 *NixOS:*
 #+begin_src shell
-  nix-collect-garbage --delete-old   # generations >1 week old
+  nix-collect-garbage --delete-older-than 7d   # generations >1 week old
   sudo nix-collect-garbage -d        # full sweep, also frees /boot kernels on next rebuild
 #+end_src
 
 ** Updating NixOS
 For flake-based hosts:
 1. =nix flake update= to bump locked inputs.
-2. Optionally =sudo nixos-rebuild test --flake .#<hostname> --impure= to build without activating.
+2. Optionally =nixos-rebuild build --flake .#<hostname> --impure= to build without activating.
 3. =nos= (or =sudo nixos-rebuild switch --flake .#<hostname> --impure= explicitly) to activate.
 4. Optionally =sudo nix-collect-garbage -d= afterwards.
 
