@@ -9,7 +9,7 @@ let
     config.allowUnfree = true;
   };
 
-  # Pinned 30.2 Emacs used only by the `semacs` alias below. Not on PATH.
+  # Pinned 30.2 Emacs used only by the `spacemacs` alias below. Not on PATH.
   spacemacsEmacs = (pkgsSpacemacs.emacsPackagesFor pkgsSpacemacs.emacs).emacsWithPackages
     (epkgs: [ epkgs.vterm ]);
 
@@ -126,27 +126,16 @@ in {
 
   # ... Spacemacs
 
-  # Launched via the `semacs` alias on the pinned 30.2 build; deliberately not
+  # Launched via the `spacemacs` alias on the pinned 30.2 build; deliberately not
   # at ~/.config/emacs, which now holds the default literate config below.
   home.file."${config.xdg.configHome}/emacs-spacemacs" = {
     recursive = true;
-    #Use this variant to pin a specific commit
-    # source = pkgs.fetchFromGitHub {
-    #   owner = "syl20bnr";
-    #   repo = "spacemacs";
-    #   rev = "e4b20f797d9e7a03d9a5603942c4a51ea19047b2";
-    #   #N.B. If updating rev above, new sha256 will be reported when trying to swap this flake in, and can be pasted here
-    #   sha256 = "OdZuOmxDYvvsCnu9TcogCeB0agCq8o20/YPCmUSwYPw=";
-    # };
-    #... or this variant to track a branch
     source = builtins.fetchGit {
       url = "https://github.com/syl20bnr/spacemacs";
       ref = "develop";
     };
   };
-  # Do this to have a symlinked read-only version
-  # home.file."${config.xdg.configHome}/spacemacs".source = .config/spacemacs;
-  # ... or this to keep it editable in-place, rather than have to 'home-manager switch ...' after each edit
+  # Editable in place, so an edit needs no Home Manager switch.
   home.file."${config.xdg.configHome}/spacemacs".source = emacsDotfile "spacemacs";
 
 

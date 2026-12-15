@@ -143,9 +143,6 @@ This function should only modify configuration layer settings."
           org-enable-hugo-support t
           org-enable-reveal-js-support t)
      (org-user :variables
-               ;;Use your primary O365 e-mail address here, or set to t to load it from ~/.authinfo(.gpg)
-               ;; Disabling for now, as can't get the new auth mechanism to work
-               ;; org-user-o365 t
                org-user-roam-directory "~/notes/roam/")
      ;; outshine
      pandoc

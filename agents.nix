@@ -64,7 +64,7 @@ in
     # rather than the `assertions` option because per-user assertions
     # are silently dropped under `darwinConfigurations`/`nixosConfigurations`
     # `home-manager.users.<user>` integration. The activation script
-    # runs on every `home-manager switch` and `darwin-rebuild switch`.
+    # runs on every switch of a profile that imports this module.
     home.activation.checkDotagentsSubmodule =
       lib.hm.dag.entryBefore [ "writeBoundary" ] ''
         if [ ! -f "${agentsRoot}/package.json" ]; then
@@ -243,10 +243,7 @@ in
       # behind upstream releases.
       pi
       claude-code
-      # FIXME: Disabled - codex 0.167.0 fails to build (aws-lc-sys finds no
-      # system AWS-LC) in nixos-unstable. Re-enable when the channel contains
-      # NixOS/nixpkgs@16b463698a5b (https://github.com/NixOS/nixpkgs/issues/585124).
-      # codex
+      codex
       herdr
       # herdr-core and herdr-app (the desktop app, nixpkgs' herdr-desktop) are
       # upstream release builds from `nix-herdr-app.overlays.default`.

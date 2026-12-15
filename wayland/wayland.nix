@@ -50,7 +50,6 @@ in {
     # ... misc
     showmethekey # useful for identifying keycodes etc. for config
     foot #terminal
-    jq # json parsing
     bc # gnu calculator -- used by wayland/sway/config/scale.sh
 
   ];

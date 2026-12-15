@@ -9,7 +9,7 @@
     # Spacemacs is incompatible with Emacs 31.1; every other config (and PATH
     # `emacs`) tracks the main nixpkgs input. A rev-pinned URL is immutable, so
     # `nix flake update` cannot move it -- bump deliberately if Spacemacs is
-    # ever ported. Consumed only by editors/emacs/emacs.nix (`semacs`).
+    # ever ported. Consumed only by editors/emacs/emacs.nix (`spacemacs`).
     nixpkgs-spacemacs.url = "github:nixos/nixpkgs/ac6b2166e7a9375683b8e98f860f273222337b16";
 
     home-manager = {
@@ -121,7 +121,6 @@
 
   outputs = { self, nixpkgs, nixpkgs-darwin, home-manager, home-manager-darwin, nix-darwin, nix-homebrew, homebrew-core, homebrew-cask, microchip, claude-desktop, codex-desktop, rust-overlay, nur, pi, nix-amd-ai, nix-babashka, nix-herdr-app, ... } @inputs:
     let
-      inherit (self) outputs;
       system = "x86_64-linux";
       linuxOverlays = [
         claude-desktop.overlays.default
@@ -153,8 +152,8 @@
     in {
       # Local packages (pkgs/<name>/default.nix) exposed as flake outputs so
       # they can be built directly, e.g. `nix build .#<name> --impure`. This is
-      # the exact same attrset the overlay injects into the home/nixos `pkgs`
-      # set above (callPackage-wired against the fully-overlaid pkgs), so there
+      # the exact same attrset the overlay injects into the Linux Home Manager
+      # `pkgs` set above (callPackage-wired against the fully-overlaid pkgs), so there
       # is no duplication and new pkgs/<name>/ dirs appear automatically.
       packages.${system} = (import ./pkgs/overlay.nix) pkgs pkgs;
 
@@ -342,17 +341,6 @@
                 #
                 # With mutableTaps disabled, taps can no longer be added imperatively with `brew tap`.
                 mutableTaps = false;
-
-                # Optional: Declarative Homebrew tap trust entries.
-                #
-                # Note: The trust entries are _not_ removed if you remove them from those lists!
-                # Use the `brew untrust` command to remove a trust entry.
-                trust = {
-                  formulae = [ ];
-                  casks = [ ];
-                  commands = [ ];
-                  taps = [ ];
-                };
               };
             }
             # Optional: Align homebrew taps config with nix-homebrew

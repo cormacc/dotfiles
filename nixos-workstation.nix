@@ -60,23 +60,8 @@ in
   services.upower.enable = true;
   services.power-profiles-daemon.enable = true;
 
-  # OpenGL: hardware.graphics.enable is in nixos-desktop.nix.
-  # ... on 24.05
-  # hardware.opengl = {
-  #   enable = true;
-  #   # driSupport = true;
-  #   # driSupport32Bit = true;
-  # };
-
-  # The display manager, the sessions, the shell and audio are in
+  # Graphics, the display manager, the sessions, the shell and audio are in
   # nixos-desktop.nix.
-
-  # Desktop environments
-  # services.desktopManager.gnome.enable = true;
-
-  # Compatibility shim for dynamic binaries....
-  # See https://github.com/mic92/envfs
-  # services.envfs.enable = true;
 
   # Dev tools...
   services.udev.packages = [
@@ -125,11 +110,7 @@ in
     # ... this keeps home-manager config compatible with Arch linux package management
     python3
     pipenv
-    # Temporary workaround for https://github.com/NixOS/nixpkgs/issues/544083 - July 2026
-    (poetry.overridePythonAttrs (old: {
-      doCheck = false;
-    }))
-    # poetry
+    poetry
     # Virtual machines etc.
     qemu SDL2
 
