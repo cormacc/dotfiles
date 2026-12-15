@@ -8,12 +8,12 @@ aliases, provisioning, and required submodule bootstraps.
 ## Build conventions
 
 - `--impure` is required on every build: `home-core.nix` reads `NAME`,
-  `EMAIL`, `EMAIL_OSS`, `USER`, `HOME`, `GITLAB` from the environment at
-  apply time. `EMAIL` is the default git identity; `EMAIL_OSS` overrides
+  `EMAIL`, `EMAIL_OSS`, `HOME`, `GITLAB`, and `home-core-linux.nix` reads
+  `USER` and `HOME`, from the environment at apply time. `EMAIL` is the default git identity; `EMAIL_OSS` overrides
   it inside `~/dev/` via an `includeIf` and falls back to `$EMAIL` when
   unset.
 - `allowUnfree = true` globally.
-- `home.nix` is the full-Linux-workstation entry point — read it to see which modules a workstation pulls in. NixOS host modules live in `hosts/<hostname>/`; the shared profile `nixos-workstation.nix` imports `nixos-base.nix` and `nixos-desktop.nix`, with optional mixins (`nixos-nvidia*.nix`, `nixos-gaming.nix`). `nixos-desktop.nix` is the desktop on every host with a local seat, `spark` included: the Noctalia greeter on greetd, the sway, Hyprland (uwsm) and niri sessions, the Noctalia shell and kanshi. NixOS installs the compositors, the shell and kanshi; the Home Manager modules under `wayland/` hold their user configs.
+- `home.nix` is the full-Linux-workstation entry point — read it to see which modules a workstation pulls in, and `homeConfigurations` in `flake.nix` for what each profile adds (for example `home-work.nix` in `default` only). NixOS host modules live in `hosts/<hostname>/`; the shared profile `nixos-workstation.nix` imports `nixos-base.nix` and `nixos-desktop.nix`, with optional mixins (`nixos-nvidia*.nix`, `nixos-gaming.nix`). `nixos-desktop.nix` is the desktop on every host with a local seat, `spark` included: the Noctalia greeter on greetd, the sway, Hyprland (uwsm) and niri sessions, the Noctalia shell and kanshi. NixOS installs the compositors, the shell and kanshi; the Home Manager modules under `wayland/` hold their user configs.
 - The homelab infrastructure hosts (including `nas`) live in the private
   repository `cormacc/homelab`, which imports this flake's
   `nixosModules.base` and `nixosModules.boot-default`. A change to

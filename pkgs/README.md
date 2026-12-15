@@ -12,8 +12,10 @@ Drop-in local Nix packages for this flake. `overlay.nix` auto-discovers every
 `overlay.nix` reads this directory and, for each subdirectory containing a
 `default.nix`, exposes it two ways against the fully-overlaid package set:
 
-- **`pkgs.<name>`** — available to every Home Manager / NixOS / nix-darwin
-  module (the overlay is in each config's `nixpkgs.overlays`).
+- **`pkgs.<name>`** — available to the Linux Home Manager configurations
+  (`default`, `minimal`, `spark`), whose package set uses `linuxOverlays`.
+  The NixOS hosts and nix-darwin build their own package sets without this
+  overlay; add it to their `nixpkgs.overlays` to use a local package there.
 - **`packages.x86_64-linux.<name>`** — a flake output, buildable directly with
   `nix build .#<name> --impure`.
 

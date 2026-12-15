@@ -63,7 +63,7 @@ Single-node topology on =strix= (Framework Desktop, NixOS, =nix-amd-ai= + Lemona
 
 * Context
 
-The research phase produced a full report at [[file:../../.agents/tmp/web-search-tooling-research.html][web-search-tooling-research.html]] (source citations: Open WebUI SearXNG docs, Vane README, =nix-amd-ai=, mcp-searxng implementations, nixpkgs SearXNG issues). Read it before touching the SearXNG or Vane tasks. Two durable constraints worth surfacing here so future-us does not re-explore:
+The research phase drew on the Open WebUI SearXNG docs, the Vane README, =nix-amd-ai=, mcp-searxng implementations and nixpkgs SearXNG issues. Two durable constraints worth surfacing here so future-us does not re-explore:
 
 - *Anthropic banned subscription-OAuth in third-party tools in Feb 2026.* That killed the per-workstation "use my Claude/OpenAI sub off-net" plan from the original parent task. The replacement is Tailscale into strix, which is why this record collapses to a single-instance topology.
 - *Two repos touched, single conversation.* SearXNG/Open WebUI/Vane modules live in =~/dotfiles= (NixOS host config for strix). The MCP wiring lives in this repo (=~/dotfiles/agents=) because =agents.nix= symlinks =~/.config/mcp/mcp.json= out of here. Each plan task names its repo.

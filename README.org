@@ -33,8 +33,6 @@ fresh machine.
   - [[#environment-variables-consumed-on-first-apply][Environment variables consumed on first apply]]
   - [[#key-directories][Key directories]]
 - [[#the-homelab-repository][The homelab repository]]
-  - [[#deployment-direction-and-boundaries][Deployment direction and boundaries]]
-  - [[#update-and-validation-workflow][Update and validation workflow]]
 - [[#the-dotagents-submodule][The dotagents submodule]]
   - [[#what-it-is][What it is]]
   - [[#bootstrap][Bootstrap]]
@@ -50,8 +48,8 @@ fresh machine.
   - [[#non-nixos][Non-NixOS]]
   - [[#nixos][NixOS]]
     - [[#install-nixos][Install NixOS]]
-    - [[#amend-nixos-config-to-allow-flakes-install-git-etc][Amend NixOS config to allow flakes, install git etc.]]
-    - [[#integrate-host-hardware-configuration-and-apply-nixos-config-from-flake][Integrate host hardware configuration and apply NixOS config from flake]]
+    - [[#apply-an-existing-host-profile][Apply an existing host profile]]
+    - [[#add-a-new-host][Add a new host]]
     - [[#the-spark-host-dgx-spark][The spark host (DGX Spark)]]
   - [[#macos-nix-darwin][macOS (nix-darwin)]]
   - [[#setup-your-home-environment][Setup your home environment]]
@@ -88,11 +86,12 @@ Progress on the Microchip side lives in the [[https://github.com/cormacc/nix-mic
 * Repository layout / architecture
 
 ** Flake outputs
-[[./flake.nix]] defines four output groups:
+[[./flake.nix]] defines five output groups:
 - =nixosConfigurations= -- one per host: =xps15=, =strix=, =t580=, =spark= (DGX Spark, aarch64-linux; see [[*The spark host (DGX Spark)]]). The homelab hosts are in the homelab repository (see [[*The homelab repository]]).
-- =homeConfigurations= -- =default= (full Linux workstation, imports [[./home.nix]]), =minimal= (server / WSL, imports [[./home-core-linux.nix]]) and =spark= (aarch64-linux: [[./home.nix]] plus a sway output scale for the host).
+- =homeConfigurations= -- =default= (full Linux workstation: [[./home.nix]], [[./home-work.nix]] and the Codex desktop module), =minimal= (server / WSL, imports [[./home-core-linux.nix]]) and =spark= (aarch64-linux: [[./home.nix]] plus a sway output scale for the host).
 - =darwinConfigurations."Cormacs-MacBook-Air"= -- macOS system config with home-manager bundled as a darwin module.
 - =nixosModules= -- =base= ([[./nixos-base.nix]]) and =boot-default= ([[./nixos-boot-default.nix]]), shared with the homelab repository.
+- =packages.x86_64-linux= -- the local packages in [[./pkgs/]] (see [[file:pkgs/README.md]]).
 
  =allowUnfree = true= is set globally; =--impure= is required on all builds (the flake reads identity env vars).
 
@@ -101,7 +100,7 @@ Progress on the Microchip side lives in the [[https://github.com/cormacc/nix-mic
 - [[./nixos-nvidia.nix]] -- GPU drivers (set =dotfiles.nvidia.legacy = true= for pre-Turing cards)
 - [[./nixos-gaming.nix]] -- Steam and gaming packages
 - [[./nixos-boot-default.nix]] -- standard systemd-boot setup
-- [[./nixos-bootstrap.nix]] -- minimal config dropped onto a fresh install via [[./bootstrap.sh]]
+- [[./nixos-bootstrap.nix]] -- minimal =configuration.nix= for the first =nixos-install=, before [[./bootstrap.sh]] applies a host profile
 
 ** Home Manager module layering
 #+begin_example
@@ -113,13 +112,16 @@ home.nix (full Linux workstation, adds:)
       |-- editors/editors.nix    (emacs configs: minimal, corgi, spacemacs)
       |-- dev/dev.nix            (dev tooling, clojure)
       |-- dev/dev-linux.nix
-      |-- desktop/{web,audio,office}.nix
+      |-- desktop/{web,office}.nix
       |-- wayland/wayland.nix    (Noctalia settings, kanshi config, foot, fontconfig)
       |-- wayland/sway/sway.nix
       |-- wayland/hypr/hypr.nix
       |-- wayland/niri/niri.nix
+      \-- agents.nix             (pi, claude-code, codex)
+
+home-work.nix (default profile only, adds:)
       |-- nmd/nmd.nix            (OneDrive / work tooling)
-      \-- agents.nix             (pi + claude-code)
+      \-- desktop/llm-desktop.nix
 
 home-darwin.nix  ->  home-core.nix  (macOS, adds: editors, dev, agents)
 #+end_example
@@ -284,8 +286,8 @@ OpenGL applications under Home Manager on non-NixOS used to require [[https://gi
 
 * Provisioning a new account/installation
 
-The dotagents submodule must be initialised before any =home-manager
-switch= -- see [[*Bootstrap]]. Then follow the
+The dotagents submodule must be initialised before a =home-manager
+switch= of the =default= or =spark= profile, or a =darwin-rebuild switch= (=minimal= does not use it) -- see [[*Bootstrap]]. Then follow the
 platform-specific section below.
 
 ** Non-NixOS
@@ -309,29 +311,28 @@ minimal and apply home-manager standalone, since user-level config
 churns much faster than the OS-level.
 
 *** Install NixOS
-Use the official ISO installer. After install, =/etc/nixos/configuration.nix= and =hardware-configuration.nix= are generated for the host.
+Use the official ISO installer. Run =nixos-generate-config --root /mnt=, then, before =nixos-install=, drop [[./nixos-bootstrap.nix]] over =/mnt/etc/nixos/configuration.nix= (or merge it with the generated file). The installed system then has flakes, git and openssh, so it can clone and evaluate this flake.
 
-*** Amend NixOS config to allow flakes, install git etc.
-Enable flakes and add =git= so that the repo can be cloned and the flake evaluated:
+On a system that is already installed, add this to =/etc/nixos/configuration.nix= instead, then run =sudo nixos-rebuild switch=:
 #+begin_src nix
   nix.settings.experimental-features = [ "nix-command" "flakes" ];
   environment.systemPackages = with pkgs; [ git ];
 #+end_src
-Then rebuild with =sudo nixos-rebuild switch=.
 
-[[./nixos-bootstrap.nix]] is a checked-in minimal =configuration.nix= you can drop over =/etc/nixos/configuration.nix= (or merge with the generated one) before the first =nixos-install=, so the freshly built system already has flakes, git, and openssh. After reboot, clone the repo and run =./bootstrap.sh <hostname>= -- that script prompts for any missing =NAME=/=EMAIL=/=GITLAB=, copies =/etc/nixos/hardware-configuration.nix= into =hosts/<hostname>/=, runs =sudo nixos-rebuild switch --flake .#<hostname> --impure= (at which point =nixos-base.nix= takes over), then applies Home Manager via =home-manager switch --flake .#default --impure -b backup= (=--hm-config <name>= to pick another profile, =--skip-hm= to skip this step).
+*** Apply an existing host profile
+For a host that already has a =nixosConfigurations.<hostname>= entry in [[./flake.nix]], clone the repository and run =./bootstrap.sh <hostname>=. The script prompts for any missing =NAME=/=EMAIL=/=GITLAB=, copies =/etc/nixos/hardware-configuration.nix= into =hosts/<hostname>/=, runs =sudo nixos-rebuild switch --flake .#<hostname> --impure= (at which point =nixos-base.nix= takes over), then applies Home Manager via =home-manager switch --flake .#default --impure -b backup= (=--hm-config <name>= to pick another profile, =--skip-hm= to skip this step).
 
-*** Integrate host hardware configuration and apply NixOS config from flake
-For a brand new host:
+*** Add a new host
 1. Create =hosts/<hostname>/= and copy =/etc/nixos/hardware-configuration.nix= into it.
 2. (Optionally) add a =hosts/<hostname>/nixos-configuration.nix= for host-specific overrides (see =hosts/xps15/= for an example).
 3. Add a new =nixosConfigurations.<hostname>= entry to [[./flake.nix]] importing the relevant mixins (workstation / server / nvidia / gaming etc.).
-4. Apply:
+4. Run =git add hosts/<hostname>/=: a flake sees only files that Git tracks.
+5. Apply:
    #+begin_src shell
      sudo nixos-rebuild switch --flake .#<hostname> --impure
    #+end_src
 
-After the first successful apply, the =nos= shell alias (defined in [[./home-core.nix]]) auto-detects the hostname for subsequent rebuilds.
+After Home Manager is applied, the =nos= shell alias (defined in [[./home-core.nix]]) rebuilds the system for the current hostname.
 
 *** The spark host (DGX Spark)
 The NVIDIA DGX Spark (GB10, aarch64-linux) is a LAN inference host. It does not follow the steps above: [[./hosts/spark/disk-config.nix]] is a disko layout, so =nixos-anywhere= partitions the whole NVMe and installs in one step. The host imports [[./nixos-base.nix]], [[./nixos-boot-default.nix]] and the upstream =nixosModules.dgx-spark= from [[https://github.com/graham33/nixos-dgx-spark][graham33/nixos-dgx-spark]] (NVIDIA kernel and driver, CUDA, Podman, fwupd, DGX Dashboard on localhost:11000).
@@ -451,9 +452,9 @@ Defined in [[./editors/emacs/emacs.nix]]. The literate minimal config is the def
 |---------+--------+----------------+-------|
 | =emacs= | minimal (literate, evil + elpaca) -- the default | =~/.config/emacs= | nixpkgs (31.x) |
 | =cemacs= | corgi | =~/.config/emacs-corgi= | nixpkgs (31.x) |
-| =semacs= | spacemacs | =~/.config/emacs-spacemacs= | pinned 30.2 |
+| =spacemacs= | spacemacs | =~/.config/emacs-spacemacs= | pinned 30.2 |
 
-PATH =emacs= tracks the main =nixpkgs= input. Only Spacemacs is pinned: it does not run on Emacs 31.1, so =semacs= launches a 30.2 build supplied by the rev-pinned =nixpkgs-spacemacs= flake input (=ac6b216=, nixpkgs @ 2026-08-25). That input is consumed only by [[./editors/emacs/emacs.nix]]; a rev-pinned URL is immutable, so =nix flake update= cannot move it. The minimal config's sources live in [[./editors/emacs/minimal/]] and are symlinked out of store to =~/.config/emacs/=, so edits take effect on the next =emacs= launch with no Home Manager switch.
+PATH =emacs= tracks the main =nixpkgs= input. Only Spacemacs is pinned: it does not run on Emacs 31.1, so the =spacemacs= alias launches a 30.2 build supplied by the rev-pinned =nixpkgs-spacemacs= flake input (=ac6b216=, nixpkgs @ 2026-08-25). That input is consumed only by [[./editors/emacs/emacs.nix]]; a rev-pinned URL is immutable, so =nix flake update= cannot move it. The minimal config's sources live in [[./editors/emacs/minimal/]] and are symlinked out of store to =~/.config/emacs/=, so edits take effect on the next =emacs= launch with no Home Manager switch.
 
 There is no Emacs daemon unit (=services.emacs= is not enabled). =nixos-workstation.nix= therefore sets =EDITOR=/=VISUAL= to =emacsclient --alternate-editor= ...=, so the first =$EDITOR=/=$VISUAL= invocation of a session starts a daemon on the default config instead of failing. Git resolves its editor as =GIT_EDITOR= -> =core.editor= -> =VISUAL= -> =EDITOR=, so =git commit= runs =VISUAL=, not =EDITOR=; =VISUAL= carries no =-n= (=--no-wait=) for exactly this reason -- =emacsclient= must wait for the commit buffer to be edited and finished, or git reads back an unmodified, empty =COMMIT_EDITMSG= and aborts the commit.
 

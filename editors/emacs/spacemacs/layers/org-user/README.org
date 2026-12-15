@@ -29,13 +29,16 @@ Add =org-user= to =dotspacemacs-configuration-layers= in your
 
 Layer-local org-mode bindings:
 
-| Binding | Command |
-|---------+---------|
-| =SPC m g a= | =tasks-org-toggle-task-and-plan= |
+| Binding     | Command                                       |
+|-------------+-----------------------------------------------|
+| =SPC m g a= | =tasks-org-toggle-task-and-plan=              |
 | =SPC m g A= | =tasks-org-toggle-task-and-plan-other-window= |
-| =SPC m SPC= | =tasks-org-toggle-selected= |
-
-All other layer bindings are inherited from Spacemacs' =+lang/org= layer.
+| =SPC m SPC= | =tasks-org-toggle-selected=                   |
+| =SPC m i w= | =org-web-tools-insert-link-for-url=           |
+| =SPC m i W= | =org-web-tools-insert-web-page-as-entry=      |
+| =SPC m w c= | =org-web-tools-convert-links-to-page-entries= |
+| =SPC m w a= | =org-web-tools-archive-attach=                |
+| =SPC m w v= | =org-web-tools-archive-view=                  |
 
 # Use GitHub URLs if you wish to link a Spacemacs documentation file or its heading.
 # Examples:
