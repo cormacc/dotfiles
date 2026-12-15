@@ -300,7 +300,6 @@ CLOSED: [2026-12-09 Wed 10:43]
 :END:
 #+IMPORT: [[plan:2026-12-08-adopt-noctalia-shell.org]]
 Adopt the full Noctalia suite: the Noctalia shell in sway, Hyprland and a new niri session (niri on its default config), and the Noctalia greeter in place of GDM. Rebuild the sway and Hyprland configs from their stock examples plus our display, window-management and launcher keys. Evaluate on spark first, then roll out. Detail in the linked change-record.
-
 ** DONE Fix Bluetooth configuration :bluetooth:
 CLOSED: [2026-12-09 Wed 10:53]
 :PROPERTIES:
@@ -316,3 +315,34 @@ CLOSED: [2026-12-09 Wed 10:53]
 On xps15, Bluetooth connections to a phone and a headset drop after a few seconds; first seen on this installation in the Noctalia seat check, not attributed to that change. Candidate causes: stale bonds from an earlier system, and two pairing front ends (blueman-applet from XDG autostart beside the Noctalia panel). Done when Noctalia alone pairs and keeps a connection; then remove services.blueman.enable from nixos-desktop.nix. Evidence: [[plan:2026-12-08-adopt-noctalia-shell.org]] * Validation and * Follow-ups.
 
 Resolution (2026-12-09): services.blueman.enable removed from nixos-desktop.nix and applied on xps15, with blueman-applet stopped. The Hi-X25BT headset (re-paired, new bond) stays connected on A2DP with audio playing, both from bluetoothctl and from the Noctalia Bluetooth panel (user check).
+** DONE [#B] Add local search server to strix-halo profile
+CLOSED: [2026-12-15 Tue 13:24]
+:PROPERTIES:
+:CUSTOM_ID: 00dd9702-3d6e-4cdb-ab06-de14e8022106
+:CREATED: [2026-05-21 Thu 20:47]
+:ARCHIVED: [2026-12-15 Tue 13:24]
+:ARCHIVE_OLPATH: Improvements
+:END:
+:LOGBOOK:
+- Created [2026-05-21 Thu 20:47]
+- State "DONE" from "TODO" [2026-12-15 Tue 13:24]
+:END:
+We want to own our search.
+SearXNG seems to be the way forward.
+Or Vane, which wraps it: https://github.com/ItzCrazyKns/Vane
+Delivered by the archived task [[archive:c354bc27-af23-494c-a1ce-7abfa832d7cf][Explore and adopt web search tooling]]: hosts/strix/nixos-configuration.nix enables SearXNG and Vane.
+
+** DONE Fix the t580 NixOS evaluation (attribute 'inputs' missing)
+CLOSED: [2026-12-15 Tue 13:24]
+:PROPERTIES:
+:CUSTOM_ID: 22ccf9d4-a53f-49da-827b-76f145c6be7e
+:CREATED: [2026-12-08 Tue 15:49]
+:ARCHIVED: [2026-12-15 Tue 13:24]
+:ARCHIVE_OLPATH: Improvements
+:END:
+:LOGBOOK:
+- Created [2026-12-08 Tue 15:49]
+- State "DONE" from "TODO" [2026-12-15 Tue 13:24]
+:END:
+nixosConfigurations.t580 fails to evaluate at 61043e2 and on the noctalia branch: nixos-workstation.nix (nixpkgs.overlays, specialArgs.inputs.microchip.overlays.default) reports error: attribute 'inputs' missing. strix and xps15 evaluate. Found while checking the drvPath anti-criterion of the Noctalia change (design/log/2026-12-08-adopt-noctalia-shell.org).
+Fixed in d50add7: the t580 entry in flake.nix passes inputs in specialArgs.
