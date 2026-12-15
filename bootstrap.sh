@@ -8,8 +8,9 @@
 # Required arg:
 #   <profile>            Name of a `nixosConfigurations.<profile>` entry in
 #                        flake.nix. Must also have a `hosts/<profile>/`
-#                        directory containing nixos-configuration.nix and
-#                        a (post-bootstrap) hardware-configuration.nix.
+#                        directory, and that flake entry must import its
+#                        hardware-configuration.nix, which this script
+#                        refreshes.
 #
 # Optional:
 #   --hm-config <name>   Home Manager configuration to apply after the
@@ -155,8 +156,10 @@ if [ ! -d "$host_dir" ]; then
     for d in hosts/*/; do echo "         - $(basename "$d")" >&2; done
     exit 1
 fi
-if [ ! -f "$host_dir/nixos-configuration.nix" ]; then
-    echo "error: missing $host_dir/nixos-configuration.nix" >&2
+# A host need not have its own nixos-configuration.nix (t580 has none), but
+# the refreshed hardware file is useless unless the flake imports it.
+if ! grep -qF "./$hw_target" flake.nix; then
+    echo "error: flake.nix does not import ./$hw_target" >&2
     exit 1
 fi
 echo "    ok: $host_dir present"
