@@ -1,9 +1,6 @@
-{ config, lib, pkgs, specialArgs, ... }:
+{ config, lib, pkgs, ... }:
 
 let
-  # Input parameters
-  inherit (specialArgs) cfgName;
-
   # Personal Info
   name = builtins.getEnv "NAME";
   email = builtins.getEnv "EMAIL";
@@ -17,7 +14,6 @@ let
   # Paths
   homedir = builtins.getEnv "HOME";
   dotRoot = "${homedir}/dotfiles";
-  flakePath = "${dotRoot}#${cfgName}";
 
   # Secrets
   gitlabHost = builtins.getEnv "GITLAB";
@@ -61,8 +57,6 @@ in
   };
 
   home.shellAliases = {
-    hmb = "home-manager build --flake '${flakePath}' --impure";
-    hms = "home-manager switch --flake '${flakePath}' --impure";
     nob = "nixos-rebuild build --flake \"${dotRoot}#`cat /etc/hostname`\" --impure";
     nos = "sudo nixos-rebuild switch --flake \"${dotRoot}#`cat /etc/hostname`\" --impure";
     # Constructing path manually here -- sudo -E doesn't inherit USER or HOME

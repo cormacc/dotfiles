@@ -126,7 +126,7 @@ home-work.nix (default profile only, adds:)
 home-darwin.nix  ->  home-core.nix  (macOS, adds: editors, dev, agents)
 #+end_example
 
-[[./home-core.nix]] owns shell config, direnv, git, ssh, vim, fonts, XDG, and defines the =hms= / =nos= / =drs= shell aliases.
+[[./home-core.nix]] owns shell config, direnv, git, ssh, vim, fonts, XDG, and defines the =nos= / =drs= shell aliases; [[./home-core-linux.nix]] adds =hms= / =hmb= on Linux.
 
 ** Environment variables consumed on first apply
 The flake uses =builtins.getEnv= for identity, hence =--impure=. =NAME=, =EMAIL= and =GITLAB= are persisted to the shell session after first apply (=USER= and =HOME= are set by the login shell), so you only need to set them once per installation:
@@ -378,7 +378,7 @@ Install nix-darwin per the [[https://github.com/nix-darwin/nix-darwin][official 
   export EMAIL="<your.email>@<domain.com>"
   sudo darwin-rebuild switch --flake "$HOME/dotfiles#Cormacs-MacBook-Air" --impure
 #+end_src
-The darwin config bundles home-manager as a module (using the =minimal= cfgName, plus editors / dev / agents) -- so a separate =home-manager switch= is not required on macOS. The =drs= alias is wired up after the first apply.
+The darwin config bundles home-manager as a module ([[./home-darwin.nix]]: the core modules plus editors / dev / agents) -- so a separate =home-manager switch= is not required on macOS. The =drs= alias is wired up after the first apply.
 
 ** Setup your home environment
 
@@ -437,7 +437,7 @@ Follow instructions on avahi setup on [[https://wiki.archlinux.org/title/Avahi][
 * Maintenance
 
 ** Shell aliases
-Defined in [[./home-core.nix]] and available after the first successful apply:
+Defined in [[./home-core.nix]] and, for =hms= / =hmb= (Linux only), [[./home-core-linux.nix]]. Available after the first successful apply:
 | Alias | Expands to |
 |-------+------------|
 | =hms= | =home-manager switch --flake '$HOME/dotfiles#<cfgName>' --impure= |

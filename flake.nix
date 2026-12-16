@@ -313,10 +313,7 @@
               home-manager.useGlobalPkgs = true;
               home-manager.useUserPackages = true;
               home-manager.users.cormacc = import ./home-darwin.nix;
-              home-manager.extraSpecialArgs = {
-                cfgName = "minimal";
-                inherit inputs;
-              };
+              home-manager.extraSpecialArgs = { inherit inputs; };
             }
             nix-homebrew.darwinModules.nix-homebrew
             {
