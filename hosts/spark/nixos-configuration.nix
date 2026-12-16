@@ -3,8 +3,8 @@
 # Shares nixos-base.nix (user, locale, nix settings, GC, MooseFS, SSH) with
 # the other hosts. The GPU, the NVIDIA kernel and driver, CUDA, Podman, fwupd
 # and the DGX Dashboard come from the upstream hardware.dgx-spark module
-# (github:graham33/nixos-dgx-spark); services.qwen4 and services.lemonade
-# come from the spark-recipes input. flake.nix evaluates this host with that
+# (github:graham33/nixos-dgx-spark); services.qwen4, services.flashnext and
+# services.lemonade come from the spark-recipes input. flake.nix evaluates this host with that
 # flake's nixpkgs, not ours; see the comment on nixosConfigurations.spark.
 { inputs, lib, ... }:
 

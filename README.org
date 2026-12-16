@@ -2,7 +2,7 @@
 #+AUTHOR: Cormac Cannon
 #+LANGUAGE: en
 #+COPYRIGHT: Cormac Cannon, 2023-2026
-#+DATE: 2026-04-28
+#+DATE: 2026-12-16
 
 # HTML EXPORT SETUP
 # 1. Apply a theme
@@ -73,8 +73,8 @@ My homefolder configuration, managed as a Nix flake using Home Manager.
 Formerly managed using the [[https://github.com/cormacc/dotmodule][dotmodule]] gem.
 
 The flake covers three deployment shapes:
-- *Home Manager* (standalone) on Arch / hybrid Linux installs and on macOS via nix-darwin -- this is the primary daily-driver path.
-- *NixOS* system configurations for (=xps15=, =strix=, =t580=, =spark=); the homelab hosts live in the homelab repository. =xps15= is the canonical pattern (system config + standalone home-manager applied separately).
+- *Home Manager* standalone on Arch / hybrid Linux installs and on the NixOS hosts -- this is the primary daily-driver path. On macOS, nix-darwin applies Home Manager as a module.
+- *NixOS* system configurations for =xps15=, =strix=, =t580= and =spark=; the homelab hosts live in the homelab repository. =xps15= is the canonical pattern (system config + standalone home-manager applied separately).
 - *nix-darwin* system configuration for =Cormacs-MacBook-Air= (with home-manager included as a darwin module).
 
 The golden path for development machines is currently Arch Linux + nix + home-manager rather than full NixOS, due to difficulties packaging some toolchains required for embedded development, specifically:
@@ -126,7 +126,7 @@ home-work.nix (default profile only, adds:)
 home-darwin.nix  ->  home-core.nix  (macOS, adds: editors, dev, agents)
 #+end_example
 
-[[./home-core.nix]] owns shell config, direnv, git, ssh, vim, fonts, XDG, and defines the =nos= / =drs= shell aliases; [[./home-core-linux.nix]] adds =hms= / =hmb= on Linux.
+[[./home-core.nix]] owns shell config, direnv, git, ssh, vim, fonts, XDG, and defines the =nos= / =nob= / =drs= shell aliases; [[./home-core-linux.nix]] adds =hms= / =hmb= on Linux.
 
 ** Environment variables consumed on first apply
 The flake uses =builtins.getEnv= for identity, hence =--impure=. =NAME=, =EMAIL= and =GITLAB= are persisted to the shell session after first apply (=USER= and =HOME= are set by the login shell), so you only need to set them once per installation:
@@ -146,6 +146,10 @@ See [[#set-git-name-and-e-mail][Set Git name and e-mail]] for the actual =export
 | =desktop/= | Desktop app modules (web, audio, office, entertainment) |
 | =wayland/= | Wayland compositor configs (sway, hyprland, niri), kanshi output profiles, Noctalia shell settings, foot |
 | =nmd/= | Work-specific tooling (OneDrive etc.) |
+| =pkgs/= | Local package overlay (see [[file:pkgs/README.md]]) |
+| =lib/= | Shared Nix values (=nix-caches.nix=: the binary cache list for nix-darwin) |
+| =git/bin/= | Git helper scripts (=syncup=) |
+| =design/log/= | Design and change records |
 | =agents/= | Git submodule pointing at [[https://github.com/cormacc/dotagents][=cormacc/dotagents=]] — every reusable skill, pi extension, prompt template, the pi-side =AGENTS.md=, the user-local =pi/settings.json= and =pi/mcp.json=, and the =agent-org-memory= pi package. [[./agents.nix]] symlinks the live working tree (out-of-store, so edits reload via pi's =/reload= without a Home Manager switch) into: =~/.agents/{skills,subagents,traits}= (packaged Herdr personas at =skills/herdr-orch/subagents/=), =~/.pi/agent/{extensions,skills,prompts,AGENTS.md,settings.json,mcp.json,models.json}=, =~/.claude/{skills,CLAUDE.md}=, =~/.local/bin/ot=, =~/.local/share/herdr-plugins/{org-tasks,herdr-orch}=, =~/.config/herdr/config.toml=, and =~/.config/herdr-app/{settings.json,keys.json}= (key bindings from the platform table =keys.<platform>.json=). |
 | =darwin-configuration.nix= | macOS system config (nix-darwin) |
 
@@ -325,7 +329,7 @@ For a host that already has a =nixosConfigurations.<hostname>= entry in [[./flak
 *** Add a new host
 1. Create =hosts/<hostname>/= and copy =/etc/nixos/hardware-configuration.nix= into it.
 2. (Optionally) add a =hosts/<hostname>/nixos-configuration.nix= for host-specific overrides (see =hosts/xps15/= for an example).
-3. Add a new =nixosConfigurations.<hostname>= entry to [[./flake.nix]] importing the relevant mixins (workstation / server / nvidia / gaming etc.).
+3. Add a new =nixosConfigurations.<hostname>= entry to [[./flake.nix]] importing the relevant modules (=nixos-workstation.nix=, =nixos-boot-default.nix=, and the optional =nixos-nvidia.nix= and =nixos-gaming.nix= mixins).
 4. Run =git add hosts/<hostname>/=: a flake sees only files that Git tracks.
 5. Apply:
    #+begin_src shell
@@ -342,7 +346,7 @@ The NVIDIA DGX Spark (GB10, aarch64-linux) is a LAN inference host. It does not 
 - Desktop :: the common desktop ([[./nixos-desktop.nix]]: the Noctalia greeter on greetd, sway, Hyprland (uwsm) and niri sessions, the Noctalia shell, kanshi, PipeWire audio and Bluetooth; see [[./design/log/2026-12-08-adopt-noctalia-shell.org]]). Like strix, the Spark is a dual-purpose server and workstation. Its Home Manager profile is =spark= ([[./home.nix]]: the Noctalia settings, the kanshi profiles and the sway, Hyprland and niri configs, with =agents.nix= and herdr-app included), plus a sway output scale for the host.
 - Docker :: off. The upstream module enables Podman with =dockerCompat=, which cannot coexist with Docker.
 - SSH :: key-only, for =cormacc= and =root=, from [[./hosts/spark/authorized_keys]].
-- Model server :: the flake input =spark-recipes= ([[https://github.com/cormacc/nixos-spark-recipes][cormacc/nixos-spark-recipes]]) provides =services.qwen4= and =services.lemonade=; [[./hosts/spark/nixos-configuration.nix]] sets only the host values. =services.qwen4= runs [[https://github.com/prestonlogan/Qwen4-35B-Single-DGX-Spark][prestonlogan/Qwen4-35B-Single-DGX-Spark]] under Podman, with the OpenAI-compatible API on TCP 8000, open on the LAN, as model =Qwen4-35B-A3B=. The host uses ~mode = "fast"~ (the Hibana engine, 3-bit routed experts, DFlash2 and n-gram drafts, state in =/var/lib/qwen4-hibana=); a watchdog timer restarts it when its engine fails and =/health= returns 503. ~mode = "standard"~ (vLLM) is slower, but it passed every quality-gate test. Both modes use the RadixArk checkpoint in =/var/lib/vllm-qwen4/cache/huggingface=, which also keeps the earlier =sambit9238= NVFP4 checkpoint. =services.lemonade= is off, because both servers cannot keep Qwen4 in the unified memory; its models stay in =/var/lib/lemonade=. The input's README has the measurements and benchmarks.
+- Model server :: the flake input =spark-recipes= ([[https://github.com/cormacc/nixos-spark-recipes][cormacc/nixos-spark-recipes]]) provides =services.qwen4=, =services.flashnext= and =services.lemonade=; [[./hosts/spark/nixos-configuration.nix]] sets only the host values. =services.qwen4= runs [[https://github.com/prestonlogan/Qwen4-35B-Single-DGX-Spark][prestonlogan/Qwen4-35B-Single-DGX-Spark]] under Podman, with the OpenAI-compatible API on TCP 8000, open on the LAN, as model =Qwen4-35B-A3B=. The host uses ~mode = "fast"~ (the Hibana engine, 3-bit routed experts, DFlash2 and n-gram drafts, state in =/var/lib/qwen4-hibana=); a watchdog timer restarts it when its engine fails and =/health= returns 503. ~mode = "standard"~ (vLLM) is slower, but it passed every quality-gate test. Both modes use the RadixArk checkpoint in =/var/lib/vllm-qwen4/cache/huggingface=, which also keeps the earlier =sambit9238= NVFP4 checkpoint. =services.flashnext= serves Qwen3.8-Flash-Next (Hibana, unit =podman-flashnext-hibana=) on TCP 8888, open on the LAN. It has =autoStart= false, because it and Qwen4 each need most of the unified memory: stop =podman-qwen4-hibana= before you start it. =services.lemonade= is off, because both servers cannot keep Qwen4 in the unified memory; its models stay in =/var/lib/lemonade=. The input's README has the measurements and benchmarks.
 - Firmware :: only DGX OS boots from the factory firmware. Update the firmware from DGX OS before the install; after it, use =fwupdmgr get-updates= and =fwupdmgr update= on NixOS.
 - Remote builder :: the Spark builds aarch64-linux derivations for the hosts that import [[./nixos-spark-builder.nix]] (strix). Their Nix daemon logs in over =ssh-ng= as =nix-ssh=, which =nix.sshServe= limits to the Nix daemon, with the key =/root/.ssh/spark-builder= (ed25519, no passphrase). Its public part is in [[./hosts/spark/nix-builder-keys]], and the Spark host key in [[./hosts/spark/ssh_host_ed25519_key.pub]]. All builds on the Spark, remote or local, run in the =nix-daemon.service= cgroup with =MemoryMax= 24G, because Qwen4 leaves about 38 GiB free: a build over the limit fails, and the model keeps serving. A fresh aarch64 kernel fits. To add a client host: create =/root/.ssh/spark-builder= there, add its public key as a line in =nix-builder-keys=, switch the Spark, then import =nixos-spark-builder.nix= in the host's =flake.nix= modules and switch it. See [[./design/log/2026-12-11-spark-remote-builder.org]].
 

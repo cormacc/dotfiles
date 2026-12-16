@@ -71,9 +71,12 @@ live submodule tree into:
   `herdr-orch` skill's contract rather than wiring, and are documented once
   in [agents/skills/herdr-orch/scripts/docs/contract.md#Model resolution](agents/skills/herdr-orch/scripts/docs/contract.md#model-resolution) and
   [agents/skills/herdr-orch/scripts/docs/contract.md#Harness `:extra-args`](agents/skills/herdr-orch/scripts/docs/contract.md#harness-extra-args)
-- `~/.pi/agent/{AGENTS.md, prompts, extensions, skills, settings.json, mcp.json}`
+- `~/.agents/traits` (the home trait layer, from the submodule's `traits/`)
+- `~/.claude/skills` (the same tree as `~/.agents/skills`, because Claude Code reads only that path) and `~/.claude/CLAUDE.md` → `agents/home/CLAUDE.md`
+- `~/.pi/agent/{AGENTS.md, prompts, extensions, skills, settings.json, mcp.json, models.json}`
 - `~/.config/herdr/config.toml` → `agents/herdr/config.toml` (the file only; the directory also holds Herdr's sockets and session state)
 - `~/.config/herdr-app/settings.json` → `agents/herdr-app/settings.json` (the file only; Herdr desktop app settings, including `option_as_alt`)
+- `~/.config/herdr-app/{mods/{herdr-orch,system,org-tasks,emacs-magit,emacs-plan},layouts/herdr-orch.json,AGENTS.local.md}` → the same paths under `agents/herdr-app/` (personal leaves; bundled mods and layouts stay app-owned)
 - `~/.config/herdr-app/keys.json` → `agents/herdr-app/keys.darwin.json` on macOS, `agents/herdr-app/keys.linux.json` on Linux (Herdr desktop app key bindings)
 - `~/.local/bin/ot` → org-tasks CLI shim
 - `~/.local/share/herdr-plugins/{org-tasks,herdr-orch}` → `agents/herdr/plugins/{org-tasks,herdr-orch}` (Herdr plugin leaves; activation rejects a foreign occupant)

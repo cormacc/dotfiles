@@ -56,7 +56,8 @@
     # spark host is evaluated with this input's own nixpkgs, which the
     # graham33 Cachix is built against; see nixosConfigurations.spark.
     dgx-spark.url = "github:graham33/nixos-dgx-spark";
-    # The spark model servers (services.qwen4, services.lemonade). It follows
+    # The spark model servers (services.qwen4, services.flashnext,
+    # services.lemonade). It follows
     # dgx-spark so that its package outputs and checks use the host's nixpkgs
     # pin.
     spark-recipes = {
