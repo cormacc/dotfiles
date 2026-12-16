@@ -81,6 +81,22 @@ in
       # the cost of a 1 h cutoff on llama.cpp requests (the trade-off the
       # module makes for vLLM, noamsto/nix-amd-ai#63).
       settings.global_timeout = 3600;
+
+      # Swift Qwen4 fine-tune on gufo, registered as user.Swift-Qwen4-35B-A3B-Gufo.
+      # Gufo's Qwen4 loader takes only K/Q5_1/Q8_0/BF16 experts, so the
+      # GSQ-RCO IQ quants in the same repo fail to load. The `mtp` label makes
+      # lemond pass `--speculative mtp`: on strix it gave ~91 tok/s decode vs
+      # ~75 for the built-in base Qwen4-35B-A3B-Gufo, and MTP beats DFlash2 on
+      # the long prompts that coding agents send.
+      customModels."Swift-Qwen4-35B-A3B-Gufo" = {
+        checkpoints = {
+          main = "ukisai/Swift-Qwen4-35B-A3B-GGUF:Q4_K_XL";
+          mmproj = "ukisai/Swift-Qwen4-35B-A3B-GGUF:mmproj-BF16.gguf";
+        };
+        recipe = "gufo";
+        labels = [ "chat" "reasoning" "tool-calling" "vision" "mtp" ];
+        size = 34.6;
+      };
     };
   };
 
