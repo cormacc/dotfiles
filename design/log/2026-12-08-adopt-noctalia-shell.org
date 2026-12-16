@@ -1,6 +1,6 @@
 #+TITLE: Replace the sway and Hyprland desktop stack with Noctalia; add niri
 #+DATE: 2026-12-08 Tue
-#+PARENT: [[task:c4de6799-64b9-4930-a5f8-f454e2140ec1][Replace the sway and Hyprland desktop stack with Noctalia; add niri]]
+#+PARENT: [[archive:c4de6799-64b9-4930-a5f8-f454e2140ec1][Replace the sway and Hyprland desktop stack with Noctalia; add niri]]
 #+SETUPFILE: ../../TASKS.setup.org
 #+SESSION: pi:01a2563d-6927-77c8-ab00-2a1360f93c4b strix [2026-12-08 Tue 15:19]
 #+STATUS: Active
@@ -122,7 +122,7 @@ Implemented on the =noctalia= branch and statically validated; not yet run on a 
 ** Follow-ups
 - This change supersedes [[file:2026-12-07-modernise-hyprland-config.org][Modernise Hyprland config]]: its remaining plan tasks and open questions are about code that this change replaces. The new Hyprland config passes =Hyprland --verify-config=; close that task as =CANCELLED= (superseded) at rollout.
 - =nixosConfigurations.t580= does not evaluate at =61043e2= or on this branch (=error: attribute 'inputs' missing=, =nixos-workstation.nix= =nixpkgs.overlays=): TASKS.org task 22ccf9d4. Rollout to t580 depends on it.
-- Bluetooth connections drop after a few seconds on xps15 (see * Validation). Candidate causes: stale bonds from an earlier system, and two pairing front ends (blueman-applet and Noctalia). Remove the blueman service when Noctalia alone pairs and keeps a connection: TASKS.org task ae6beafe.
+- Bluetooth connections dropped after a few seconds on xps15 (see * Validation): resolved in TASKS.org task ae6beafe (archived). The blueman service is removed, so Noctalia is the only pairing front end; after the headset was paired again, it keeps its connection.
 
 * Context
 ** Keybinding carry-over
@@ -290,20 +290,25 @@ Acceptance criteria:
 
 Needs the user at the spark seat; deploy from strix with nixos-rebuild --target-host root@spark.internal, then hms on spark.
 
-** TODO Roll out to strix, xps15 and t580 and remove the old stack
+** DONE Roll out to strix, xps15 and t580 and remove the old stack
+CLOSED: [2026-12-09 Wed 10:42]
 :PROPERTIES:
 :CUSTOM_ID: 9c243b87-2aa7-499c-8279-93772f0e418a
 :CREATED: [2026-12-08 Tue 15:28]
 :BLOCKED-BY: task:b39c1a51-c3a5-4f45-a7ad-8af259631597
+:STARTED: [2026-12-09 Wed 10:42]
 :END:
 :LOGBOOK:
 - Created [2026-12-08 Tue 15:28]
+- State "STARTED" from "TODO" [2026-12-09 Wed 10:42]
+- State "WAITING" from "STARTED" [2026-12-09 Wed 10:42]
+- State "DONE" from "WAITING" [2026-12-09 Wed 10:42]
 :END:
 Acceptance criteria:
 - All Linux desktop hosts use the Noctalia stack; the NixOS changes move from the spark host config to the shared desktop modules; the noctalia branch is merged to main.
 - =services.xserver.xkb= (=layout = "ie,us"=, =options = "grp:shifts_toggle"=) moves from the spark host to =nixos-desktop.nix=, so every host's greeter and niri get the same layouts.
 - On xps15 and t580, =services.upower.enable= and =services.power-profiles-daemon.enable= are true (Noctalia battery and power-profile widgets).
-- The old NixOS desktop parts are removed from the shared modules: GDM, waybar and kitty in nixos-desktop.nix, hyprlock in nixos-workstation.nix, and the blueman service if Noctalia's Bluetooth panel covers it. (The Home Manager trees and services are already removed on the branch.)
+- The old NixOS desktop parts are removed from the shared modules: GDM, waybar and kitty in nixos-desktop.nix, hyprlock in nixos-workstation.nix, and the blueman service. (The Home Manager trees and services are already removed on the branch.)
 - README.org, AGENTS.md and the nixos-desktop.nix header describe the new stack.
 - The Modernise Hyprland config task is CANCELLED as superseded.
 
@@ -349,7 +354,7 @@ Done on xps15: read the output make, model and serial with swaymsg -t get_output
 - Hyprland :: =wayland/hypr/config/hyprland.lua= is the 0.57.2 example with its keybindings section replaced, =.luarc.json= kept. Unbound from the example: =SUPER+C=, =E= (dolphin), =R= (hyprlauncher), =J= (togglesplit; now focus down), =S=/=SHIFT+S= (special =magic=; the scratchpad is on =minus=). =SUPER+P= keeps the example's pseudo; =SUPER+S=, =W= and =A= are unbound. Kept from the example: =SUPER+M= exit, mouse binds, gesture, window rules. =hl.env= cursor lines are removed (uwsm env carries the Home Manager cursor).
 - niri :: =wayland/niri/config.kdl= is niri 26.04 =resources/default-config.kdl= with Noctalia's sections marked =// Noctalia:=. Default volume (except mic) and brightness binds now call Noctalia, because niri rejects a duplicate bind. No Noctalia bind conflicts with a niri default.
 - Keyboard :: see [[*DECIDED Keyboard layouts and switching]]. The sway and Hyprland configs drop =gb= from the old =us,ie,gb= list, so the toggle switches between two layouts.
-- Shared NixOS (rollout; was spark-only during the evaluation) :: =nixos-desktop.nix= sets =services.xserver.xkb= (=ie,us=, =grp:shifts_toggle=), =noctalia-greeter.enable= in place of GDM, =security.pam.services.greetd.enableGnomeKeyring=, =programs.hyprland= (=withUWSM=, moved from =nixos-workstation.nix=), =programs.niri=, =programs.noctalia= (NixOS module: package only; no =systemd.enable=, no =recommendedServices=) and =kanshi= in =environment.systemPackages= (not =services.kanshi=, whose user service starts from =graphical-session.target=); =defaultSession = "sway"= over the =niri= default of =programs.niri=. waybar and kitty are removed. =nixos-workstation.nix= sets =services.upower= and =services.power-profiles-daemon= (strix, xps15, t580; not spark, see the Decision) and drops =programs.hyprlock=. The spark host keeps no Noctalia settings. The blueman service stays until a seat check of Noctalia's Bluetooth panel. The greeter finds sessions through =XDG_DATA_DIRS=, which NixOS sets to the =sessionData.desktops= path (sessions on the pin: sway, niri, hyprland, hyprland-uwsm).
+- Shared NixOS (rollout; was spark-only during the evaluation) :: =nixos-desktop.nix= sets =services.xserver.xkb= (=ie,us=, =grp:shifts_toggle=), =noctalia-greeter.enable= in place of GDM, =security.pam.services.greetd.enableGnomeKeyring=, =programs.hyprland= (=withUWSM=, moved from =nixos-workstation.nix=), =programs.niri=, =programs.noctalia= (NixOS module: package only; no =systemd.enable=, no =recommendedServices=) and =kanshi= in =environment.systemPackages= (not =services.kanshi=, whose user service starts from =graphical-session.target=); =defaultSession = "sway"= over the =niri= default of =programs.niri=. waybar and kitty are removed. =nixos-workstation.nix= sets =services.upower= and =services.power-profiles-daemon= (strix, xps15, t580; not spark, see the Decision) and drops =programs.hyprlock=. The spark host keeps no Noctalia settings. The blueman service is removed: it was not used or tested on these hosts, and Noctalia's Bluetooth panel is the pairing front end (user decision). The greeter finds sessions through =XDG_DATA_DIRS=, which NixOS sets to the =sessionData.desktops= path (sessions on the pin: sway, niri, hyprland, hyprland-uwsm).
 
 * Validation
 Static checks on strix, branch =noctalia= (uncommitted tree), [2026-12-08 Tue].
@@ -382,7 +387,7 @@ xps15 seat after the shared NixOS rollout ([2026-12-08 Tue], =nixos-rebuild boot
 - =niri validate -c wayland/niri/config.kdl= exits 0 with =spawn-at-startup "kanshi"= added (control: an unknown node exits 1). In niri and again in Hyprland, dock and undock apply the matching profile with no key (user check).
 - Hyprland workspace rules copy the sway workspace-to-output assignments, with the desk monitors by =desc:= (connector names changed from DP-5..7 to DP-8..10 after a re-dock); =hyprctl workspacerules= lists all 20. Sway's =workspace 33= was a typo for 13.
 - Emacs looked resampled in Hyprland: the default nixpkgs =emacs= is an X11 (Lucid) build, so it ran under XWayland (=hyprctl clients=: =xwayland: true=), which Hyprland draws at scale 1 and stretches to 1.6. =editors/emacs/emacs.nix= uses =emacs-pgtk= on Linux; after =hms= and a daemon restart, =window-system= is =pgtk=, =xwayland: false=, and the user reports sharp text. Darwin keeps the default build: there =withNS= takes precedence in =make-emacs.nix=, so =emacs-pgtk= would be the same native macOS build with GTK3 added.
-- Bluetooth seat check in Hyprland (user check): the Noctalia Bluetooth panel shows the adapter state, lists devices and switches the adapter off and on. A connection to a phone and to a headset drops after a few seconds. This is the first Bluetooth use on this installation, so the fault is not attributed to this change (user decision). Evidence: the phone was not paired (=Paired: no=); the headset was bonded from before this installation; =bluetoothctl connect= to it timed out with =Unable to get Hands-Free Voice gateway SDP record: Host is down=; blueman-applet also runs (XDG autostart) beside Noctalia. The headset's old bond was removed; pairing again was not tested. The blueman service stays, because the panel is not shown to cover it.
+- Bluetooth seat check in Hyprland (user check): the Noctalia Bluetooth panel shows the adapter state, lists devices and switches the adapter off and on. A connection to a phone and to a headset drops after a few seconds. This is the first Bluetooth use on this installation, so the fault is not attributed to this change (user decision). Evidence: the phone was not paired (=Paired: no=); the headset was bonded from before this installation; =bluetoothctl connect= to it timed out with =Unable to get Hands-Free Voice gateway SDP record: Host is down=; blueman-applet also runs (XDG autostart) beside Noctalia. The headset's old bond was removed. After the blueman service was removed and the headset was paired again, it keeps its connection on A2DP with audio playing, both from =bluetoothctl connect= and from the Noctalia panel (user check, 2026-12-09).
 - Idle (user-directed: screen off on every host, lock only on laptops, no idle suspend): =settings.toml= enables =idle.behavior.screen-off= (660 s) and a =lock= behaviour with =action = "custom"= that runs =noctalia msg session lock= only when =/sys/class/power_supply/BAT*= exists (600 s). One =[idle.behavior.*]= table replaces the built-in behaviours, so =lock-and-suspend= no longer exists and each table needs its =action= and =timeout=. The custom command runs through a shell: with a battery path that does not exist, the command ran but its =&&= branch did not. On the xps15 seat in Hyprland, with 10 s and 20 s timeouts, the screen locked and all outputs went off. A Noctalia config reload while the outputs were off lost the resume (no =resumed= line in =~/.cache/noctalia/noctalia.log=, and only a dock replug and a manual =hl.dsp.dpms= woke them). Each resume also logged =native resume action failed= after a 500 ms Hyprland request timeout. =hyprland.lua= sets =misc.key_press_enables_dpms= and =misc.mouse_move_enables_dpms=; with them, input woke all four outputs to the lock screen (user check). Not checked: strix does not lock, and the reload case with the Hyprland options set.
 
 * Open questions

@@ -47,11 +47,10 @@
   # GDM unlocked the GNOME keyring at login; greetd needs this to do the same.
   security.pam.services.greetd.enableGnomeKeyring = true;
 
-  # Bluetooth (headsets, input devices). The Noctalia shell controls
-  # Bluetooth through BlueZ; the blueman system service stays until a seat
-  # check shows that Noctalia's Bluetooth panel covers it.
+  # Bluetooth (headsets, input devices). The Noctalia shell is the only
+  # pairing front end: it controls Bluetooth through BlueZ, and a second
+  # front end (blueman-applet) makes connection faults harder to isolate.
   hardware.bluetooth.enable = true;
-  services.blueman.enable = true;
 
   # Audio
   services.pulseaudio.enable = false;

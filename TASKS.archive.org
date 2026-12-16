@@ -281,3 +281,38 @@ CLOSED: [2026-12-12 Sat 00:30]
 :END:
 #+IMPORT: [[plan:2026-12-11-spark-remote-builder.org]]
 Out of scope of [[plan:2026-12-06-install-nixos-on-the-dgx-spark.org]]. strix builds aarch64-linux derivations for the Spark only through =--build-on remote=. A Nix remote-builder entry for the Spark would let strix and the other hosts send aarch64 builds to it. Consider the unified memory that a resident model holds (see that record's * Gotchas).
+
+** DONE Replace the sway and Hyprland desktop stack with Noctalia; add niri :wayland:noctalia:
+CLOSED: [2026-12-09 Wed 10:43]
+:PROPERTIES:
+:CUSTOM_ID: c4de6799-64b9-4930-a5f8-f454e2140ec1
+:CREATED: [2026-12-08 Tue 15:26]
+:STARTED: [2026-12-08 Tue 15:41]
+:HANDOFF: noctalia ready to merge to main; README/AGENTS describe the stack. Rollout 9c243b87 left open for t580 (needs 22ccf9d4) and for the blueman removal, which waits on task ae6beafe (Bluetooth drops, pre-existing; blueman stays).
+:ARCHIVED: [2026-12-09 Wed 10:43]
+:ARCHIVE_OLPATH: Improvements
+:END:
+:LOGBOOK:
+- Created [2026-12-08 Tue 15:26]
+- State "STARTED" from "TODO" [2026-12-08 Tue 15:41]
+- State "WAITING" from "STARTED" [2026-12-09 Wed 10:43]
+- State "DONE" from "WAITING" [2026-12-09 Wed 10:43]
+:END:
+#+IMPORT: [[plan:2026-12-08-adopt-noctalia-shell.org]]
+Adopt the full Noctalia suite: the Noctalia shell in sway, Hyprland and a new niri session (niri on its default config), and the Noctalia greeter in place of GDM. Rebuild the sway and Hyprland configs from their stock examples plus our display, window-management and launcher keys. Evaluate on spark first, then roll out. Detail in the linked change-record.
+
+** DONE Fix Bluetooth configuration :bluetooth:
+CLOSED: [2026-12-09 Wed 10:53]
+:PROPERTIES:
+:CUSTOM_ID: ae6beafe-1af0-401b-8435-ee4f14481a95
+:CREATED: [2026-12-08 Tue 21:49]
+:ARCHIVED: [2026-12-09 Wed 10:53]
+:ARCHIVE_OLPATH: Improvements
+:END:
+:LOGBOOK:
+- Created [2026-12-08 Tue 21:49]
+- State "DONE" from "TODO" [2026-12-09 Wed 10:53]
+:END:
+On xps15, Bluetooth connections to a phone and a headset drop after a few seconds; first seen on this installation in the Noctalia seat check, not attributed to that change. Candidate causes: stale bonds from an earlier system, and two pairing front ends (blueman-applet from XDG autostart beside the Noctalia panel). Done when Noctalia alone pairs and keeps a connection; then remove services.blueman.enable from nixos-desktop.nix. Evidence: [[plan:2026-12-08-adopt-noctalia-shell.org]] * Validation and * Follow-ups.
+
+Resolution (2026-12-09): services.blueman.enable removed from nixos-desktop.nix and applied on xps15, with blueman-applet stopped. The Hi-X25BT headset (re-paired, new bond) stays connected on A2DP with audio playing, both from bluetoothctl and from the Noctalia Bluetooth panel (user check).

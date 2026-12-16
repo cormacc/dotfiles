@@ -77,20 +77,6 @@ Ideas, untested:
 - Check thermald, Dell BIOS thermal settings, fan behaviour (dell_smm hwmon) and a cooling pad.
 - Tools: the untracked script ~/dotfiles/agents/.tmp/turbostat.sh runs turbostat with these columns (turbostat linked from nixpkgs linuxPackages_latest.turbostat; consider adding it to the xps15 host config).
 
-** STARTED Replace the sway and Hyprland desktop stack with Noctalia; add niri :wayland:noctalia:
-:PROPERTIES:
-:CUSTOM_ID: c4de6799-64b9-4930-a5f8-f454e2140ec1
-:CREATED: [2026-12-08 Tue 15:26]
-:STARTED: [2026-12-08 Tue 15:41]
-:HANDOFF: noctalia ready to merge to main; README/AGENTS describe the stack. Rollout 9c243b87 left open for t580 (needs 22ccf9d4) and for the blueman removal, which waits on task ae6beafe (Bluetooth drops, pre-existing; blueman stays).
-:END:
-:LOGBOOK:
-- Created [2026-12-08 Tue 15:26]
-- State "STARTED" from "TODO" [2026-12-08 Tue 15:41]
-:END:
-#+IMPORT: [[plan:2026-12-08-adopt-noctalia-shell.org]]
-Adopt the full Noctalia suite: the Noctalia shell in sway, Hyprland and a new niri session (niri on its default config), and the Noctalia greeter in place of GDM. Rebuild the sway and Hyprland configs from their stock examples plus our display, window-management and launcher keys. Evaluate on spark first, then roll out. Detail in the linked change-record.
-
 ** TODO Fix the t580 NixOS evaluation (attribute 'inputs' missing)
 :PROPERTIES:
 :CUSTOM_ID: 22ccf9d4-a53f-49da-827b-76f145c6be7e
@@ -100,16 +86,6 @@ Adopt the full Noctalia suite: the Noctalia shell in sway, Hyprland and a new ni
 - Created [2026-12-08 Tue 15:49]
 :END:
 nixosConfigurations.t580 fails to evaluate at 61043e2 and on the noctalia branch: nixos-workstation.nix (nixpkgs.overlays, specialArgs.inputs.microchip.overlays.default) reports error: attribute 'inputs' missing. strix and xps15 evaluate. Found while checking the drvPath anti-criterion of the Noctalia change (design/log/2026-12-08-adopt-noctalia-shell.org).
-
-** TODO Fix Bluetooth configuration :bluetooth:
-:PROPERTIES:
-:CUSTOM_ID: ae6beafe-1af0-401b-8435-ee4f14481a95
-:CREATED: [2026-12-08 Tue 21:49]
-:END:
-:LOGBOOK:
-- Created [2026-12-08 Tue 21:49]
-:END:
-On xps15, Bluetooth connections to a phone and a headset drop after a few seconds; first seen on this installation in the Noctalia seat check, not attributed to that change. Candidate causes: stale bonds from an earlier system, and two pairing front ends (blueman-applet from XDG autostart beside the Noctalia panel). Done when Noctalia alone pairs and keeps a connection; then remove services.blueman.enable from nixos-desktop.nix. Evidence: [[plan:2026-12-08-adopt-noctalia-shell.org]] * Validation and * Follow-ups.
 
 ** STARTED Explore Lemonade server on the DGX Spark; upstream to nixos-dgx-spark :spark:inference:
 :PROPERTIES:
