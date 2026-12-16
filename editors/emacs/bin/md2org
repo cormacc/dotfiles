@@ -8,5 +8,5 @@ else
 fi
 OUTPUT="$ROOT.org"
 
-pandoc -f markdown -t org -o $OUTPUT $INPUT
-echo Converted $INPUT to $OUTPUT
+pandoc -f markdown -t org -o "$OUTPUT" "$INPUT" &&
+  echo "Converted $INPUT to $OUTPUT"
