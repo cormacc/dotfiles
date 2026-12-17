@@ -46,6 +46,17 @@
   # with mkDefault, so a plain false wins.
   virtualisation.docker.enable = false;
 
+  # spark-ds41f (DeepSeek V4.1 Flash) drives a rootful Docker daemon through
+  # `docker`, locally and over non-interactive SSH. The podman group may use
+  # the rootful socket, and CONTAINER_HOST puts every podman CLI call in
+  # remote mode against it, so rootless podman is not used on this host.
+  # environment.variables reaches non-interactive zsh through /etc/zshenv.
+  users.users.cormacc.extraGroups = [ "podman" ];
+  environment.variables.CONTAINER_HOST = "unix:///run/podman/podman.sock";
+  # spark-ds41f's memory guard and compaction run `sudo -n`. The podman group
+  # is already root-equivalent, so a sudo password adds little here.
+  security.sudo.wheelNeedsPassword = false;
+
   # Key-only SSH. Root takes the same keys so that strix can deploy with
   # `nixos-rebuild --target-host root@spark.internal` and set the cormacc
   # password after nixos-anywhere, which sets no passwords.
