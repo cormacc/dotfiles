@@ -282,6 +282,19 @@
           modules = [
             ./home.nix
             { dotfiles.sway.hostConfig = "output HDMI-A-1 scale 1.5"; }
+            {
+              # The rootful daemon serves the model containers, which
+              # spark-ds41f drives as cormacc from shells and transient units
+              # alike; an environment variable would miss the units.
+              xdg.configFile."containers/containers.conf".text = ''
+                [engine]
+                remote = true
+                active_service = "rootful"
+
+                [engine.service_destinations.rootful]
+                uri = "unix:///run/podman/podman.sock"
+              '';
+            }
           ];
           extraSpecialArgs = {
             cfgName = "spark";

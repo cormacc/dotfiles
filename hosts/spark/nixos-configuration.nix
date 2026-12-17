@@ -6,7 +6,7 @@
 # (github:graham33/nixos-dgx-spark); services.qwen4, services.flashnext and
 # services.lemonade come from the spark-recipes input. flake.nix evaluates this host with that
 # flake's nixpkgs, not ours; see the comment on nixosConfigurations.spark.
-{ inputs, lib, ... }:
+{ inputs, lib, pkgs, ... }:
 
 {
   imports = [
@@ -47,18 +47,22 @@
   virtualisation.docker.enable = false;
 
   # spark-ds41f (DeepSeek V4.1 Flash) drives a rootful Docker daemon through
-  # `docker`, locally and over non-interactive SSH. The podman group may use
-  # the rootful socket, and CONTAINER_HOST puts every podman CLI call in
-  # remote mode against it, so rootless podman is not used on this host.
-  # environment.variables reaches non-interactive zsh through /etc/zshenv.
+  # `docker`, locally, over non-interactive SSH and from transient units. The
+  # podman group may use the rootful socket; homeConfigurations.spark's
+  # containers.conf puts cormacc's podman CLI in remote mode against it.
   users.users.cormacc.extraGroups = [ "podman" ];
-  environment.variables.CONTAINER_HOST = "unix:///run/podman/podman.sock";
+  # spark-ds41f starts its memory guard with `sudo systemd-run`. A transient
+  # unit inherits only the manager's environment, whose PATH lacks bash and
+  # docker. NixOS units set their own PATH, so this reaches no managed unit.
+  systemd.settings.Manager.DefaultEnvironment = "PATH=/run/wrappers/bin:/run/current-system/sw/bin";
   # spark-ds41f's memory guard and compaction run `sudo -n`. The podman group
   # is already root-equivalent, so a sudo password adds little here.
   security.sudo.wheelNeedsPassword = false;
   # disko's 2 GiB swap partition leaves the 4 KiB kernel little room to page
   # out idle host processes while a large model holds most of the memory.
   swapDevices = [ { device = "/var/lib/swapfile"; size = 16 * 1024; } ];
+  # spark-ds41f's doctor and launch preflight run python3 on the node over SSH.
+  environment.systemPackages = [ pkgs.python3 ];
 
   # Key-only SSH. Root takes the same keys so that strix can deploy with
   # `nixos-rebuild --target-host root@spark.internal` and set the cormacc
