@@ -56,6 +56,9 @@
   # spark-ds41f's memory guard and compaction run `sudo -n`. The podman group
   # is already root-equivalent, so a sudo password adds little here.
   security.sudo.wheelNeedsPassword = false;
+  # disko's 2 GiB swap partition leaves the 4 KiB kernel little room to page
+  # out idle host processes while a large model holds most of the memory.
+  swapDevices = [ { device = "/var/lib/swapfile"; size = 16 * 1024; } ];
 
   # Key-only SSH. Root takes the same keys so that strix can deploy with
   # `nixos-rebuild --target-host root@spark.internal` and set the cormacc
