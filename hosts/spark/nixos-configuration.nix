@@ -13,6 +13,9 @@
     # The common desktop (greeter, sessions, Noctalia, audio): the Spark is
     # also a workstation.
     ../../nixos-desktop.nix
+    # Qwen4, Qwen3.8-Flash-Next and DeepSeek V4.1 Flash, one at a time on
+    # port 8000, and the spark-model switcher.
+    ./models.nix
   ];
 
   hardware.dgx-spark.enable = true;
@@ -78,24 +81,6 @@
   # herdr-core (Home Manager) runs as a user unit; linger keeps remote
   # herdr-app sessions alive after SSH logout, as on strix.
   users.users.cormacc.linger = true;
-
-  # The Qwen4 server on port 8000 for the LAN. Fast mode (Hibana) decodes
-  # 1.6-1.8 times faster than "standard" (vLLM) with a small quality cost;
-  # see the spark-recipes README.
-  services.qwen4 = {
-    enable = true;
-    mode = "fast";
-    openFirewall = true;
-  };
-
-  # Qwen3.8-Flash-Next (Hibana) on port 8888 for the LAN. It needs most of
-  # the unified memory, as services.qwen4 does, so it does not start at boot:
-  # stop podman-qwen4-hibana, then start podman-flashnext-hibana.
-  services.flashnext = {
-    enable = true;
-    autoStart = false;
-    openFirewall = true;
-  };
 
   # Lemonade (lemond) on the CUDA llama.cpp engine, with the same LAN-facing
   # settings as strix (hosts/strix/nixos-configuration.nix), so that clients
