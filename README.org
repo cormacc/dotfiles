@@ -270,8 +270,7 @@ invocations inside =agents/= honour it automatically.
     mv /tmp/settings.json pi/settings.json
 
   # The clean filter makes the content equal to the index, so git diff is
-  # quiet and the hashes match. git status still reports M, because it
-  # compares the worktree file before the filter runs.
+  # quiet and the hashes match. git status still reports M.
   git diff --quiet pi/settings.json && echo "clean"
   test "$(git hash-object pi/settings.json)" = "$(git rev-parse :pi/settings.json)" && echo "same"
 
