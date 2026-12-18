@@ -16,11 +16,16 @@
 let
   port = 8000;
   units = {
-    qwen4 = "podman-qwen4-hibana.service";
-    flashnext = "podman-flashnext-hibana.service";
-    ds41f = "spark-ds41f.service";
+    qwen4 = "podman-qwen4-hibana";
+    flashnext = "podman-flashnext-hibana";
+    ds41f = "spark-ds41f";
   };
-  others = name: lib.attrValues (lib.removeAttrs units [ name ]);
+  unit = name: "${units.${name}}.service";
+  names = lib.attrNames units;
+  others = name: map unit (lib.filter (m: m != name) names);
+  # One ordering edge per pair is enough: systemd orders stop jobs before
+  # start jobs, and After= in both directions would be an ordering cycle.
+  earlier = name: map unit (lib.filter (m: m < name) names);
 
   ds41fDir = "/home/cormacc/projects/spark-ds41f";
   # The site overlay for the tp1 shape on this host's 4 KiB kernel and Podman.
@@ -31,7 +36,7 @@ let
   # GraalVM native-image build fails there.
   bb = "${inputs.nixpkgs.legacyPackages.${pkgs.stdenv.hostPlatform.system}.babashka-unwrapped}/bin/bb";
   systemctl = "${config.systemd.package}/bin/systemctl";
-  edn = "{" + lib.concatStringsSep " " (lib.mapAttrsToList (n: u: ''"${n}" "${u}"'') units) + "}";
+  edn = "{" + lib.concatStringsSep " " (lib.mapAttrsToList (n: _: ''"${n}" "${unit n}"'') units) + "}";
   spark-model = pkgs.writeScriptBin "spark-model" ''
     #!${bb}
     (def models (into (sorted-map) ${edn}))
@@ -64,45 +69,46 @@ in
   # "activating" until the model is ready. The recipe keeps a stopped
   # container for inspection, hence --replace. ExecStopPost, not ExecStop,
   # so that a stop during start-up also removes the container and the guard.
-  systemd.services.spark-ds41f = {
-    description = "DeepSeek V4.1 Flash (spark-ds41f, tp1)";
-    # sshd and the Podman socket: the stop at shutdown still needs both.
-    after = [ "network-online.target" "sshd.service" "podman.socket" units.qwen4 units.flashnext ];
-    wants = [ "network-online.target" ];
-    conflicts = others "ds41f";
-    # The recipe runs ssh, docker, sudo, bash and python3 from PATH, as from
-    # a login shell.
-    environment.PATH = lib.mkForce "/run/wrappers/bin:/run/current-system/sw/bin";
-    serviceConfig = {
-      Type = "oneshot";
-      RemainAfterExit = true;
-      # The recipe drives Docker (rootful Podman) over SSH to this host as
-      # cormacc and arms its memory guard with sudo.
-      User = "cormacc";
-      Group = "users";
-      Environment = [ "HOME=/home/cormacc" ];
-      WorkingDirectory = ds41fDir;
-      ExecStart = "${ds41fSpark} cluster start --apply --replace";
-      ExecStopPost = "${ds41fSpark} cluster stop --apply";
-      TimeoutStartSec = "infinity";
-      TimeoutStopSec = "5min";
-    };
-  };
+  # Conflicts= and the ordering edges come from the units map below; add a
+  # model there to stop the others and wait for them before it starts.
+  systemd.services = lib.mkMerge [
+    (lib.mapAttrs' (name: svc:
+      lib.nameValuePair svc {
+        conflicts = others name;
+        after = earlier name;
+      }) units)
+    {
+      spark-ds41f = {
+        description = "DeepSeek V4.1 Flash (spark-ds41f, tp1)";
+        # sshd and the Podman socket: the stop at shutdown still needs both.
+        after = [ "network-online.target" "sshd.service" "podman.socket" ];
+        wants = [ "network-online.target" ];
+        # The recipe runs ssh, docker, sudo, bash and python3 from PATH, as from
+        # a login shell.
+        environment.PATH = lib.mkForce "/run/wrappers/bin:/run/current-system/sw/bin";
+        serviceConfig = {
+          Type = "oneshot";
+          RemainAfterExit = true;
+          # The recipe drives Docker (rootful Podman) over SSH to this host as
+          # cormacc and arms its memory guard with sudo.
+          User = "cormacc";
+          Group = "users";
+          Environment = [ "HOME=/home/cormacc" ];
+          WorkingDirectory = ds41fDir;
+          ExecStart = "${ds41fSpark} cluster start --apply --replace";
+          ExecStopPost = "${ds41fSpark} cluster stop --apply";
+          TimeoutStartSec = "infinity";
+          TimeoutStopSec = "5min";
+        };
+      };
 
-  # Conflicts= works in both directions. The After= chain (spark-ds41f's is
-  # above) orders each stop job before the start job that replaces it, so that the new server sizes
-  # its memory pools after the old one has released its memory.
-  systemd.services.podman-qwen4-hibana.conflicts = others "qwen4";
-  systemd.services.podman-flashnext-hibana = {
-    conflicts = others "flashnext";
-    after = [ units.qwen4 ];
-  };
-
-  # The recipe watchdogs restart their unit after two 503s from /health on
-  # the port, which another model now answers. Run each only while its own
-  # unit is active.
-  systemd.services.qwen4-hibana-watchdog.serviceConfig.ExecCondition = "${systemctl} is-active --quiet ${units.qwen4}";
-  systemd.services.flashnext-watchdog.serviceConfig.ExecCondition = "${systemctl} is-active --quiet ${units.flashnext}";
+      # The recipe watchdogs restart their unit after two 503s from /health on
+      # the port, which another model now answers. Run each only while its own
+      # unit is active.
+      qwen4-hibana-watchdog.serviceConfig.ExecCondition = "${systemctl} is-active --quiet ${unit "qwen4"}";
+      flashnext-watchdog.serviceConfig.ExecCondition = "${systemctl} is-active --quiet ${unit "flashnext"}";
+    }
+  ];
 
   environment.systemPackages = [ spark-model ];
 }
