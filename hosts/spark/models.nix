@@ -23,9 +23,9 @@ let
   others = name: lib.attrValues (lib.removeAttrs units [ name ]);
 
   ds41fDir = "/home/cormacc/projects/spark-ds41f";
-  # The site overlay for the tp1 shape on this host's 4 KiB kernel and Podman;
-  # it is untracked in the checkout (copy in dotfiles .tmp/ds41f-local/).
-  ds41fSpark = "${pkgs.python3.interpreter} ${ds41fDir}/bin/spark --cluster-config config/tp1-4k.local.json";
+  # The site overlay for the tp1 shape on this host's 4 KiB kernel and Podman.
+  # The checkout does not track it, so it lives here and goes into the store.
+  ds41fSpark = "${pkgs.python3.interpreter} ${ds41fDir}/bin/spark --cluster-config ${./ds41f/tp1-4k.local.json}";
 
   # From our nixpkgs: the dgx-spark pin has no cached aarch64 build, and its
   # GraalVM native-image build fails there.

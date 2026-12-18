@@ -4,7 +4,8 @@
 ;; queues a start. Readiness is the client's job: it polls the API on port
 ;; 8000, which this script does not touch.
 (require '[babashka.process :refer [shell]]
-         '[cheshire.core :as json])
+         '[cheshire.core :as json]
+         '[clojure.string :as str])
 
 (defn state [unit]
   (-> (shell {:out :string :continue true} systemctl "is-active" unit)
