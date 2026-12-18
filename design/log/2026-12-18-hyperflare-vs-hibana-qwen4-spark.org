@@ -1,0 +1,157 @@
+#+TITLE: Compare Hyperflare with Hibana for Qwen4-35B-A3B on the DGX Spark
+#+DATE: 2026-12-18 Fri
+#+PARENT: [[task:d09fb43f-32eb-4516-be23-7cb7ebde1bf3][Compare Hyperflare with Hibana for Qwen4-35B-A3B on the DGX Spark]]
+#+SETUPFILE: ../../TASKS.setup.org
+#+STATUS: Draft
+#+SESSION: pi:01a27ebc-4ede-7135-84a3-227165f03e7b xps15 [2026-12-16 Wed 12:03]
+#+NO_SPEC: true
+
+* Intent
+Find out whether Hyperflare serves Qwen4-35B-A3B on one DGX Spark better than the Hibana fast mode of services.qwen4, for speed, output quality, memory and context, so that we can choose the default Qwen4 server on spark with measurements.
+
+* Summary
+*Level:* prototype · *Tests:* none (benchmarks are the deliverable) · *Docs:* this record
+
+Draft plan. Nothing is run yet. Hibana (services.qwen4 mode fast, 3-bit GPTQ routed experts) is the baseline: 171.2 tok/s on agent turns and 213.6 tok/s on code in the spark-recipes README, with one code-task failure and one loop in its quality gate, and about 81 GB of memory. Hyperflare's qwen4_35b recipe serves NVFP4 weights (21.9 GiB on the GPU, up to 1,048,576 tokens of context) at TP1 on SM121 with speculative decoding (MTP, DFlash2 or the Tether drafter). Its docs give no tok/s figures for GB10.
+
+** Scope
+*** In scope
+- Get or prepare a Hyperflare runtime package of Qwen4-35B-A3B NVFP4 for GB10.
+- Serve it on spark on port 8000, one model at a time, as the switcher requires.
+- Measure both servers with the same prompts: decode tok/s, TTFT, peak memory and the largest usable context.
+- Run the same quality gate against both servers.
+- Record the results and a recommendation.
+*** Out of scope
+- A NixOS module or package for Hyperflare. That is a follow-up if the result favours Hyperflare.
+- DeepSeek V4.1 Flash on Hyperflare. On one Spark it also needs expert offload, so we do not expect a gain.
+- Qwen3.8-Flash-Next on Hyperflare.
+- Multi-request (concurrency) throughput. The Spark serves one user.
+
+** Acceptance
+*** Core functionality
+- [ ] Hyperflare serves Qwen4-35B-A3B on spark at http://spark.internal:8000/v1, and pi gets a valid reply through the `spark` provider.
+- [ ] A table in `* Validation` gives decode tok/s and TTFT for Hibana and Hyperflare, for each workload (agent turns, code, prose), from the same benchmark and prompts.
+- [ ] The table gives peak memory use and the largest context that each server accepts.
+- [ ] The quality gate result (passes, failures, loops) is recorded for both servers.
+- [ ] `** Decisions` records a recommendation: keep Hibana, switch to Hyperflare, or keep both in spark-model.
+*** Edge cases
+- [ ] If no GB10 package exists and the export fails on spark, the record says where it failed, and the comparison stops there.
+- [ ] If a speculative-decoding option (MTP, DFlash2, Tether) does not work on GB10, the record says which ones were tested.
+*** Anti-criteria
+- [ ] Must not: leave a second model server running at the same time as another one, or start one at boot.
+- [ ] Must not: change services.qwen4 or the spark host configuration in a commit before the decision.
+- [ ] Must not: compare results from different prompts, sampling settings or thinking settings.
+
+** Decisions
+- Measure on the server and with pi :: Use the Qwen4 recipe's benchmark for the main table, and the pi `throughput` extension as a cross-check. The benchmark gives repeatable workloads; pi shows what an agent session gets.
+- Run Hyperflare by hand first :: Start the trial from a shell or a transient unit, with Hibana stopped (`spark-model stop`). Add a unit to spark-model only if the result favours Hyperflare.
+
+** Risks
+- Hyperflare is a research prototype (its README), and the docs list open Qwen4 items in `docs/TODO.txt`. A failure can be a Hyperflare defect rather than a setup error.
+- The Linux release binary is built on Ubuntu 22.04 and may not run directly on NixOS. Mitigation: run it in a container built from the repository's Dockerfile, or with an FHS environment.
+- `ignition export` needs Python, PyTorch and FlashInfer on the GB10. This setup can take long or fail.
+
+** Follow-ups
+- If Hyperflare wins: a NixOS module in cormacc/nixos-spark-recipes and a fourth spark-model entry.
+
+* Plan
+** TODO Find a GB10 runtime package for Qwen4-35B-A3B
+:PROPERTIES:
+:CUSTOM_ID: 5ad6affa-1b6f-4098-b0c9-d171f3de2d9e
+:CREATED: [2026-12-18 Fri 12:00]
+:END:
+:LOGBOOK:
+- Created [2026-12-18 Fri 12:00]
+:END:
+Look for a published Hyperflare package with a `gb10` deployment, in all branches of `local-inference-lab/Qwen4-35B-A3B-FLARE` and in the other `*FLARE*` Qwen4 repositories on Hugging Face. Positive control: the same probe must find the `gb10` variant of `local-inference-lab/Qwen3.8-Flash-Next-FLARE`, which QUICKSTART says exists.
+
+Acceptance criteria:
+- A package with a `gb10` deployment is named, or the probe found the control and no Qwen4 package.
+
+** TODO Get the flare binary running on spark
+:PROPERTIES:
+:CUSTOM_ID: 44f0c773-22ec-4a67-986a-f52868e5f74b
+:CREATED: [2026-12-18 Fri 12:00]
+:END:
+:LOGBOOK:
+- Created [2026-12-18 Fri 12:00]
+:END:
+Use the `flare-linux-arm64.tgz` release, or build the image from the repository's Dockerfile. Check with `flare run --help`.
+
+Acceptance criteria:
+- `flare run --help` exits 0 on spark.
+- Must not: install anything to the system profile outside Nix.
+
+** TODO Export a GB10 package if none is published
+:PROPERTIES:
+:CUSTOM_ID: dff6e60b-d427-454a-8904-7cdbfe712f4c
+:CREATED: [2026-12-18 Fri 12:00]
+:END:
+:LOGBOOK:
+- Created [2026-12-18 Fri 12:00]
+:END:
+Only if the first task finds no package. Download `nvidia/Qwen4-35B-A3B-NVFP4` and run `ignition export` with the qwen4_35b recipe for SM121 TP1, following hyperflare-recipes `docs/model-preparation.md`.
+
+Acceptance criteria:
+- A runtime package with a GB10 deployment exists on spark, or the record names the step that failed.
+
+** TODO Serve with Hyperflare and check it with pi
+:PROPERTIES:
+:CUSTOM_ID: 2a911397-9009-4cfe-8789-171896c13483
+:CREATED: [2026-12-18 Fri 12:00]
+:END:
+:LOGBOOK:
+- Created [2026-12-18 Fri 12:00]
+:END:
+Stop the running model with `spark-model stop`. Start `flare run <package> --host 0.0.0.0 --port 8000`, with the speculative-decoding option that the recipe recommends for GB10. Add a temporary model entry to the `spark` provider if the served model id differs.
+
+Acceptance criteria:
+- pi gets a valid reply, with tool calls, through the `spark` provider.
+- Must not: commit a change to pi/models.json for the trial.
+
+** TODO Benchmark both servers with the same workloads
+:PROPERTIES:
+:CUSTOM_ID: bd7e5af9-d9d7-4c55-9863-7f20f8cc088a
+:CREATED: [2026-12-18 Fri 12:00]
+:END:
+:LOGBOOK:
+- Created [2026-12-18 Fri 12:00]
+:END:
+Run the Qwen4 recipe's benchmark (agent turns, code at temperature 0, prose at temperature 0) against Hibana and Hyperflare, one request at a time. Alternate the servers in rounds (ABAB) and report the median of each round. Record peak memory from MemAvailable, and the largest context that each server accepts.
+
+Acceptance criteria:
+- The table in `* Validation` has a value for each server and workload, from at least two rounds each.
+
+** TODO Run the quality gate against both servers
+:PROPERTIES:
+:CUSTOM_ID: a851a0e7-0867-44b9-bd97-c87c49a74d8d
+:CREATED: [2026-12-18 Fri 12:00]
+:END:
+:LOGBOOK:
+- Created [2026-12-18 Fri 12:00]
+:END:
+Run the Qwen4 recipe's quality gate (38 runs) against each server.
+
+Acceptance criteria:
+- Passes, failures and loops are recorded for each server.
+
+** TODO Record the recommendation
+:PROPERTIES:
+:CUSTOM_ID: ff48170c-7c81-482c-9d8b-5abf6c74cc41
+:CREATED: [2026-12-18 Fri 12:00]
+:END:
+:LOGBOOK:
+- Created [2026-12-18 Fri 12:00]
+:END:
+Write the decision in `** Decisions`, and create the follow-up task if Hyperflare wins.
+
+* Implementation
+
+* Validation
+No measurements yet. The benchmark table goes here.
+
+* Open questions
+** OPEN Can the Qwen4 recipe's benchmark and quality gate target any OpenAI-compatible endpoint?
+The spark-recipes README reports both from "the recipe's bench". If they are bound to the Hibana container, we need an equivalent harness for Hyperflare.
+** OPEN Which speculative-decoding option should be the Hyperflare baseline on GB10?
+MTP, DFlash2 or the Tether drafter (`Avifenesh/Qwen4-35B-A3B-Tether`). The docs show Tether with 7 proposals on SM121.
