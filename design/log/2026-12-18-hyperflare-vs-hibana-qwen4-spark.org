@@ -14,6 +14,8 @@ Find out whether Hyperflare serves Qwen4-35B-A3B on one DGX Spark better than th
 
 Draft plan. Nothing is run yet. Hibana (services.qwen4 mode fast, 3-bit GPTQ routed experts) is the baseline: 171.2 tok/s on agent turns and 213.6 tok/s on code in the spark-recipes README, with one code-task failure and one loop in its quality gate, and about 81 GB of memory. Hyperflare's qwen4_35b recipe serves NVFP4 weights (21.9 GiB on the GPU, up to 1,048,576 tokens of context) at TP1 on SM121 with speculative decoding (MTP, DFlash2 or the Tether drafter). Its docs give no tok/s figures for GB10.
 
+The model-server set on spark is the `units` map in `hosts/spark/models.nix`: it generates Conflicts= between every pair of units, an After= edge for each pair, the `spark-model` table and the watchdog conditions. `spark-model` and the pi `spark` extension know only those units, so a server outside the map is invisible to them and is not stopped by a switch.
+
 ** Scope
 *** In scope
 - Get or prepare a Hyperflare runtime package of Qwen4-35B-A3B NVFP4 for GB10.
@@ -44,7 +46,10 @@ Draft plan. Nothing is run yet. Hibana (services.qwen4 mode fast, 3-bit GPTQ rou
 
 ** Decisions
 - Measure on the server and with pi :: Use the Qwen4 recipe's benchmark for the main table, and the pi `throughput` extension as a cross-check. The benchmark gives repeatable workloads; pi shows what an agent session gets.
-- Run Hyperflare by hand first :: Start the trial from a shell or a transient unit, with Hibana stopped (`spark-model stop`). Add a unit to spark-model only if the result favours Hyperflare.
+- Run the trial as a transient unit that conflicts with the model units :: `systemd-run --unit=spark-hyperflare-trial -p Conflicts=<each unit in the units map> -p After=<the same> ...`. Starting it stops the running model and waits for it to release memory. The static units do not list the trial unit, so `spark-model switch` and `/spark` do not stop it: stop it before you switch. Add Hyperflare to the `units` map only if the result favours it; the map then generates its Conflicts= and ordering.
+  Rejected:
+  - A process from a shell: nothing stops another model from starting beside it.
+  - A temporary entry in the `units` map: it needs a deploy of an uncommitted host change.
 
 ** Risks
 - Hyperflare is a research prototype (its README), and the docs list open Qwen4 items in `docs/TODO.txt`. A failure can be a Hyperflare defect rather than a setup error.
@@ -52,7 +57,7 @@ Draft plan. Nothing is run yet. Hibana (services.qwen4 mode fast, 3-bit GPTQ rou
 - `ignition export` needs Python, PyTorch and FlashInfer on the GB10. This setup can take long or fail.
 
 ** Follow-ups
-- If Hyperflare wins: a NixOS module in cormacc/nixos-spark-recipes and a fourth spark-model entry.
+- If Hyperflare wins: a NixOS module in cormacc/nixos-spark-recipes, an entry in the `units` map of `hosts/spark/models.nix`, and a model in the pi `spark` extension's `MODELS` table and the `spark` provider.
 
 * Plan
 ** TODO Find a GB10 runtime package for Qwen4-35B-A3B
@@ -103,11 +108,15 @@ Acceptance criteria:
 :LOGBOOK:
 - Created [2026-12-18 Fri 12:00]
 :END:
-Stop the running model with `spark-model stop`. Start `flare run <package> --host 0.0.0.0 --port 8000`, with the speculative-decoding option that the recipe recommends for GB10. Add a temporary model entry to the `spark` provider if the served model id differs.
+Start `flare run <package> --host 0.0.0.0 --port 8000` in the transient unit `spark-hyperflare-trial` (see `** Decisions`), with the speculative-decoding option that the recipe recommends for GB10. Get the unit names for `-p Conflicts=` and `-p After=` from `spark-model list`. `systemd-run` set both properties on a transient unit in a local probe (systemd 262); check on spark that they appear in `systemctl show`.
+
+During the trial `spark-model status` reports no active model, so the `spark` extension refuses every `spark` model in `/model`. Use a temporary provider with another name (for example `hyperflare-trial`) in pi/models.json; the extension acts only on the provider `spark`.
 
 Acceptance criteria:
-- pi gets a valid reply, with tool calls, through the `spark` provider.
+- `systemctl show spark-hyperflare-trial` lists the three model units in Conflicts= and After=, and starting it stops the running model.
+- pi gets a valid reply, with tool calls, through the temporary provider.
 - Must not: commit a change to pi/models.json for the trial.
+- Must not: leave the trial unit running after the measurements.
 
 ** TODO Benchmark both servers with the same workloads
 :PROPERTIES:
@@ -117,7 +126,7 @@ Acceptance criteria:
 :LOGBOOK:
 - Created [2026-12-18 Fri 12:00]
 :END:
-Run the Qwen4 recipe's benchmark (agent turns, code at temperature 0, prose at temperature 0) against Hibana and Hyperflare, one request at a time. Alternate the servers in rounds (ABAB) and report the median of each round. Record peak memory from MemAvailable, and the largest context that each server accepts.
+Run the Qwen4 recipe's benchmark (agent turns, code at temperature 0, prose at temperature 0) against Hibana and Hyperflare, one request at a time. Alternate the servers in rounds (ABAB) and report the median of each round. To change from Hyperflare to Hibana, stop `spark-hyperflare-trial`, then run `spark-model switch qwen4`; to change back, start the trial unit again. Record peak memory from MemAvailable, and the largest context that each server accepts.
 
 Acceptance criteria:
 - The table in `* Validation` has a value for each server and workload, from at least two rounds each.
