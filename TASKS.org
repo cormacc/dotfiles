@@ -92,7 +92,7 @@ CLOSED: [2026-12-20 Sun 14:28]
 #+IMPORT: [[plan:2026-12-18-hyperflare-vs-hibana-qwen4-spark.org]]
 Serve Qwen4-35B-A3B (NVFP4) with Hyperflare (NVIDIA/hyperflare-inference, recipe qwen4_35b in local-inference-lab/hyperflare-recipes) on one Spark and compare it with services.qwen4 fast mode (Hibana, 3-bit experts): decode tok/s, TTFT, quality gate, memory and context. Hyperflare 4-bit weights may give better quality and more KV space; speed is unknown.
 
-** TODO Evaluate the Basalt qwen4-be-spark recipe against Hibana on the DGX Spark :spark:inference:
+** TODO Evaluate the sojufx SGLang Qwen4 recipe against Hibana on the DGX Spark :spark:inference:
 :PROPERTIES:
 :CUSTOM_ID: d929e97a-2b5b-47c8-afb4-4ee5b4c234bb
 :CREATED: [2026-12-20 Sun 14:33]
@@ -100,7 +100,7 @@ Serve Qwen4-35B-A3B (NVFP4) with Hyperflare (NVIDIA/hyperflare-inference, recipe
 :LOGBOOK:
 - Created [2026-12-20 Sun 14:33]
 :END:
-Recipe: github.com/Blackwellboy/qwen4-be-spark (Basalt 1a2f6c94 + 4 patches, sm_121; model BlackwellBoy/Qwen4-35B-A3B-BE-Spark H2 pack, 47.9 GB). Accepted condition: the weights are an uncensored (Heretic) variant of Qwen4, not the official model. Reasons to test: reported prompt reading 6,477 tok/s at 30K and about 45 GB server memory (Hibana about 81 GB); decode is probably not faster. Method as in design/log/2026-12-18-hyperflare-vs-hibana-qwen4-spark.org: a transient unit that conflicts with the spark-model units, the frozen Qwen4 bench and quality gate in ABAB rounds, plus the recipe's bench/pf.py prompt-reading test against both servers. Main cost: building Basalt on NixOS (build.sh expects Ubuntu, CUDA 13 in /usr/local/cuda, CMake and a Python venv).
+Recipe: github.com/sojufx/Qwen4-35B-A3B-NVFP4-DGX-Spark-Recipe, profile `fastest` (a pinned SGLang day-0 image with patched files mounted, RadixArk NVFP4 weights converted to MXFP8 for the dense layers, RadixArk DFlash2 drafter, prefix caching). Reported on one Spark with sparkDash (temperature 0, prefix cache on, warmed up): code 259 tok/s, prose 120 tok/s, 685 tok/s total at 4 requests; TTFT 1.88 s at 8K and 7.27 s at 32K. Hibana in our bench: code 208, prose 131, agent turns 148. Do not use the `lean` profile (a merged fine-tune) unless the official-weights result is good. Method as in design/log/2026-12-18-hyperflare-vs-hibana-qwen4-spark.org: a transient unit that conflicts with the spark-model units, the frozen Qwen4 bench and quality gate in ABAB rounds, plus TTFT at 8K and 32K prompts against both servers, and an agent-session check of the prefix cache. Runs in Podman, as Hibana does. Replaces a planned evaluation of Blackwellboy/qwen4-be-spark (uncensored weights; the Basalt route is better tested with bonellisystems, if at all).
 
 ** TODO Find why pi -p --model lemonade/<id> sometimes reports the model as not found
 :PROPERTIES:
