@@ -77,7 +77,8 @@ Ideas, untested:
 :END:
 Package and module in cormacc/nixos-spark-recipes (docs/lemonade.md; moved from hosts/spark/lemonade on 9 Dec 2026): lemond 2026.50.7 builds on aarch64-linux and serves on the GB10 through the Nix-built CUDA llama-server. The spark host configures services.lemonade with strix-like LAN settings but leaves it disabled, because spark runs services.qwen4 in fast mode. The README records the vLLM/Lemonade Qwen4 benchmark and the NVFP4-to-GGUF conversion. An upstream issue on graham33/nixos-dgx-spark is deferred.
 
-** STARTED Compare Hyperflare with Hibana for Qwen4-35B-A3B on the DGX Spark :spark:inference:
+** DONE Compare Hyperflare with Hibana for Qwen4-35B-A3B on the DGX Spark :spark:inference:
+CLOSED: [2026-12-20 Sun 14:28]
 :PROPERTIES:
 :CUSTOM_ID: d09fb43f-32eb-4516-be23-7cb7ebde1bf3
 :CREATED: [2026-12-18 Fri 11:37]
@@ -86,6 +87,7 @@ Package and module in cormacc/nixos-spark-recipes (docs/lemonade.md; moved from 
 :LOGBOOK:
 - Created [2026-12-18 Fri 11:37]
 - State "STARTED" from "TODO" [2026-12-18 Fri 15:15]
+- State "DONE" from "STARTED" [2026-12-20 Sun 14:28]
 :END:
 #+IMPORT: [[plan:2026-12-18-hyperflare-vs-hibana-qwen4-spark.org]]
 Serve Qwen4-35B-A3B (NVFP4) with Hyperflare (NVIDIA/hyperflare-inference, recipe qwen4_35b in local-inference-lab/hyperflare-recipes) on one Spark and compare it with services.qwen4 fast mode (Hibana, 3-bit experts): decode tok/s, TTFT, quality gate, memory and context. Hyperflare 4-bit weights may give better quality and more KV space; speed is unknown.
