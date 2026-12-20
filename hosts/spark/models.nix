@@ -8,6 +8,9 @@
 # - flashnext: Qwen3.8-Flash-Next, Hibana (services.flashnext, spark-recipes).
 # - ds41f: DeepSeek V4.1 Flash, vLLM, from the spark-ds41f checkout in
 #   ds41fDir, which builds its own image and starts its own memory guard.
+# - hyperflare: Qwen4 35B-A3B on Hyperflare, for contexts over qwen4's
+#   262,144 tokens. It decodes about two thirds as fast as qwen4; see
+#   design/log/2026-12-18-hyperflare-vs-hibana-qwen4-spark.org.
 #
 # `spark-model switch <name>` starts one unit; Conflicts= stops the others
 # first. The pi `spark` extension (dotagents) calls it over SSH.
@@ -19,6 +22,7 @@ let
     qwen4 = "podman-qwen4-hibana";
     flashnext = "podman-flashnext-hibana";
     ds41f = "spark-ds41f";
+    hyperflare = "spark-hyperflare";
   };
   unit = name: "${units.${name}}.service";
   names = lib.attrNames units;
@@ -39,6 +43,15 @@ let
   # GraalVM native-image build fails there.
   bb = "${inputs.nixpkgs.legacyPackages.${pkgs.stdenv.hostPlatform.system}.babashka-unwrapped}/bin/bb";
   systemctl = "${config.systemd.package}/bin/systemctl";
+
+  flare = pkgs.callPackage ./flare.nix { };
+  # The prepared core (JMNI-Labs/Qwen4-35B-A3B-FLARE, revision gb10-tp1)
+  # is not in the store: it is 31.4 GiB, and flare keeps it in
+  # ~/.cache/flare/cores. Fetch it once as cormacc with
+  #   flare download JMNI-Labs/Qwen4-35B-A3B-FLARE@gb10-tp1 \
+  #     --publisher-keys <this directory>/hyperflare/jmni-publisher.json
+  # The key's fingerprint (db3c7645...d44d) is the one in the model card.
+  flareKey = "db3c7645da6e0e04b4ca6dcc031286f476827d15d58b461d6db522f966f2d44d";
   edn = "{" + lib.concatStringsSep " " (lib.mapAttrsToList (n: _: ''"${n}" "${unit n}"'') units) + "}";
   spark-model = pkgs.writeScriptBin "spark-model" ''
     #!${bb}
@@ -106,6 +119,33 @@ in
         };
       };
 
+      spark-hyperflare = {
+        description = "Qwen4 35B-A3B on Hyperflare (JMNI-Labs gb10-tp1 core)";
+        after = [ "network-online.target" ];
+        wants = [ "network-online.target" ];
+        serviceConfig = {
+          User = "cormacc";
+          Group = "users";
+          Environment = [ "HOME=/home/cormacc" ];
+          # A distinct served name lets a client tell it from qwen4, which
+          # serves the same model ID. --memory-limit caps the KV cache,
+          # which otherwise takes all free memory (73 GiB). The limit covers
+          # the 35.5 GiB that flare loads; 48G gave 1,110,016 KV tokens, so
+          # 60G gives about two full 1,048,576-token contexts.
+          ExecStart = lib.escapeShellArgs [
+            (lib.getExe flare) "run" "Qwen4-35B-A3B" "--offline"
+            "--served-model-name" "Qwen4-35B-A3B-flare"
+            "--embedding-table-storage" "ram"
+            "--memory-limit" "60G"
+            "--host" "0.0.0.0" "--port" (toString port) "--no-advertise"
+            "--publisher-keys" "${./hyperflare/jmni-publisher.json}"
+            "--dangerously-accept-publisher" "JMNI-Labs"
+            "--dangerously-approve-key" flareKey
+          ];
+          TimeoutStopSec = "1min";
+        };
+      };
+
       # The recipe watchdogs restart their unit after two 503s from /health on
       # the port, which another model now answers. Run each only while its own
       # unit is active.
@@ -114,5 +154,5 @@ in
     }
   ];
 
-  environment.systemPackages = [ spark-model ];
+  environment.systemPackages = [ spark-model flare ];
 }

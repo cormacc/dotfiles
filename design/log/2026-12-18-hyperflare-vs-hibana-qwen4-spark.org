@@ -2,7 +2,7 @@
 #+DATE: 2026-12-18 Fri
 #+PARENT: [[task:d09fb43f-32eb-4516-be23-7cb7ebde1bf3][Compare Hyperflare with Hibana for Qwen4-35B-A3B on the DGX Spark]]
 #+SETUPFILE: ../../TASKS.setup.org
-#+STATUS: Active
+#+STATUS: Done
 #+SESSION: pi:01a27ebc-4ede-7135-84a3-227165f03e7b xps15 [2026-12-16 Wed 12:03]
 #+NO_SPEC: true
 
@@ -12,7 +12,7 @@ Find out whether Hyperflare serves Qwen4-35B-A3B on one DGX Spark better than th
 * Summary
 *Level:* prototype · *Tests:* none (benchmarks are the deliverable) · *Docs:* this record
 
-Measured on 18 Dec 2026. Hibana (services.qwen4 mode fast, 3-bit GPTQ routed experts) decodes 1.5 to 2 times faster than Hyperflare 0.7.6 with the published GB10 package `JMNI-Labs/Qwen4-35B-A3B-FLARE` (revision `gb10-tp1`, QAD NVFP4 weights, 7-draft MTP): 148 against 92-96 tok/s on agent turns, 115 against 75-78 tok/s on prose and 148 against 89-97 tok/s on code, both sampled at temperature 1.0. Hyperflare did better in the quality gate (code 4/4 against 3/4, list copy 9/10 against 7/10, 0 loops against 2 in 38 runs), accepts a 1,048,576-token context against 262,144, and starts in 20 s. With default settings it gives 73 GiB to its KV cache, so MemAvailable fell to 11-12 GiB against 38 GiB with Hibana. Recommendation: keep Hibana as the default (see `** Decisions`).
+Measured on 18 Dec 2026. Hibana (services.qwen4 mode fast, 3-bit GPTQ routed experts) decodes 1.5 to 2 times faster than Hyperflare 0.7.6 with the published GB10 package `JMNI-Labs/Qwen4-35B-A3B-FLARE` (revision `gb10-tp1`, QAD NVFP4 weights, 7-draft MTP): 148 against 92-96 tok/s on agent turns, 115 against 75-78 tok/s on prose and 148 against 89-97 tok/s on code, both sampled at temperature 1.0. Hyperflare did better in the quality gate (code 4/4 against 3/4, list copy 9/10 against 7/10, 0 loops against 2 in 38 runs), accepts a 1,048,576-token context against 262,144, and starts in 20 s. With default settings it gives 73 GiB to its KV cache, so MemAvailable fell to 11-12 GiB against 38 GiB with Hibana. Hibana stays the default; Hyperflare is a fourth spark-model entry, `hyperflare`, for contexts over 262,144 tokens (see `** Decisions` and `** Shipped`).
 
 The model-server set on spark is the `units` map in `hosts/spark/models.nix`: it generates Conflicts= between every pair of units, an After= edge for each pair, the `spark-model` table and the watchdog conditions. `spark-model` and the pi `spark` extension know only those units, so a server outside the map is invisible to them and is not stopped by a switch.
 
@@ -48,7 +48,9 @@ The model-server set on spark is the `units` map in `hosts/spark/models.nix`: it
 - Keep Hibana as the default Qwen4 server :: It decodes 1.5 to 2 times faster in every workload, and decode speed is what an agent session feels. Hyperflare's better gate result (one code task, two list-copy runs and two loops) comes from one 38-run gate on each server, and Hyperflare ran the gate's greedy tasks sampled, so the quality difference is a lead, not a finding.
   Rejected:
   - Switch to Hyperflare: slower, and it depends on a third-party signed package and a research-prototype runtime.
-  - Add Hyperflare as a fourth spark-model entry: a possible follow-up for long contexts (over 262,144 tokens) or for quality-sensitive work; it needs the user's decision.
+- Add Hyperflare as a fourth spark-model entry for long contexts :: It accepts 1,048,576 tokens against qwen4's 262,144, starts in 7-20 s, and did better in one gate run. It is served as `Qwen4-35B-A3B-flare`, so that pi and `/spark` can tell it from qwen4. `--memory-limit 60G` caps its KV cache at 24.3 GiB (2,289,664 tokens, about two full contexts) instead of 73 GiB. (settled: user-approved)
+  Rejected:
+  - A NixOS module in cormacc/nixos-spark-recipes: one host uses it, and the core is a manual download; `hosts/spark/flare.nix` and a unit in `hosts/spark/models.nix` are enough.
 - Measure with the Qwen4 recipe's frozen benchmark and gate :: `bench_quick.py`, `bench_realistic.py` and `gate_quality.py` (prestonlogan/Qwen4-35B-Single-DGX-Spark at the pinned v1.7.0, hashes checked with `FREEZE.sha256`) are stdlib-only Python and take `--url` and `--model`, so the same files ran against both servers. The pi `throughput` cross-check was not run.
 - Use the published package, not an export :: `JMNI-Labs/Qwen4-35B-A3B-FLARE` has a `gb10-tp1` branch, so the `ignition export` step was skipped. Its signing key fingerprint (`db3c7645…d44d`) matches both the README and `publisher.json`; the trial accepted it with `--dangerously-accept-publisher JMNI-Labs --dangerously-approve-key`.
 - Run the trial as a transient unit that conflicts with the model units :: `systemd-run --unit=spark-hyperflare-trial -p Conflicts=<each unit in the units map> -p After=<the same> ...`. Starting it stops the running model and waits for it to release memory. The static units do not list the trial unit, so `spark-model switch` and `/spark` do not stop it: stop it before you switch. Add Hyperflare to the `units` map only if the result favours it; the map then generates its Conflicts= and ordering.
@@ -61,13 +63,21 @@ The model-server set on spark is the `units` map in `hosts/spark/models.nix`: it
 - The Linux release binary is built on Ubuntu 22.04. On NixOS it runs after `patchelf` sets the store glibc loader and an rpath to the store glibc and `/run/opengl-driver/lib`.
 
 ** Gotchas
+- Without the driver directory in its runpath, flare fails at "Initialize GPU" with `libcuda.so.1: cannot open shared object file`. `autoPatchelfHook` rewrites the runpath in its own fixup step, so an `addDriverRunpath` call in `postFixup` is lost; use `appendRunpaths`.
+- `--memory-limit` covers the 35.5 GiB that flare loads as well as the KV cache: 48G gave only 12.4 GiB of KV cache (1,110,016 tokens).
 - Run the patched `flare` binary, not `ld-linux … flare`: flare re-executes itself for a `device-capabilities` probe, which fails when `/proc/self/exe` is the loader.
 - The package's `sampling_ranges` limit temperature to 0.7-1.0, so `temperature: 0` is not greedy: two identical T=0 requests gave different text. The bench's `_t0` cells and the gate's greedy tasks (math, code, tools, needle) are sampled on Hyperflare.
 - `--mtp-draft-tokens 3` fails with "no captured speculative width fits the requested draft depth and fixed width": the package captured graphs only for width 8 (7 drafts).
 - `flare run` without `--publisher-keys` fails with "core signer is not a configured publisher", even after `flare download --publisher-keys`.
 
+** Shipped
+- `hosts/spark/flare.nix`: the `flare` 0.7.6 release binary, patched with `autoPatchelfHook` and the driver directory in its runpath.
+- `hosts/spark/models.nix`: `spark-hyperflare.service` and the `hyperflare` entry in the `units` map; the publisher profile is `hosts/spark/hyperflare/jmni-publisher.json`. The core stays a manual `flare download` into `~/.cache/flare` (command in the file's comment).
+- MODIFIED :: dotfiles `README.org` (the Spark model-server entry) and dotagents `pi/extensions/spark/README.md`.
+- dotagents: model `Qwen4-35B-A3B-flare` in the `spark` provider of `pi/models.json`, and `hyperflare` in the `spark` extension's `MODELS` table.
+
 ** Follow-ups
-- If the user wants Hyperflare as a fourth model: a NixOS module in cormacc/nixos-spark-recipes (or a unit in `hosts/spark/models.nix`) for the patched binary, an entry in the `units` map, a `--memory-limit` that leaves room for other work, and a model in the pi `spark` extension's `MODELS` table and the `spark` provider.
+- None. Hyperflare updates are manual: a new release needs a new `version` and `hash` in `flare.nix`, and a new core a new `flare download`.
 
 * Plan
 ** DONE Find a GB10 runtime package for Qwen4-35B-A3B
@@ -230,5 +240,8 @@ Decision: yes. The scripts take `--url` and `--model` (defaults from `QWEN4_URL`
 :DECIDED: [2026-12-18 Fri 15:14]
 :END:
 Decision: the package's own 7-draft MTP. The package fixes the drafter and width in its captured graphs; DFlash2 and Tether need another package or an export, and were not tested.
-** OPEN Add Hyperflare as a fourth spark-model entry for long contexts?
-It is slower, but it accepts 1,048,576 tokens and did better in one gate run. This needs the user's decision; see `** Follow-ups`.
+** DECIDED Add Hyperflare as a fourth spark-model entry for long contexts?
+:PROPERTIES:
+:DECIDED: [2026-12-20 Sun 14:27]
+:END:
+Decision: yes, as `hyperflare` (user decision); see `** Decisions`.
