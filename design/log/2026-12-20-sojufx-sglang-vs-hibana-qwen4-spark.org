@@ -1,0 +1,88 @@
+#+TITLE: Evaluate the sojufx SGLang Qwen4 recipe against Hibana on the DGX Spark
+#+DATE: 2026-12-20 Sun
+#+PARENT: [[task:d929e97a-2b5b-47c8-afb4-4ee5b4c234bb][Evaluate the sojufx SGLang Qwen4 recipe against Hibana on the DGX Spark]]
+#+SETUPFILE: ../../TASKS.setup.org
+#+STATUS: Done
+#+SESSION: pi:01a27ebc-4ede-7135-84a3-227165f03e7b xps15 [2026-12-16 Wed 12:03]
+#+NO_SPEC: true
+
+* Intent
+Find out whether the sojufx SGLang recipe (profile `fastest`) serves Qwen4-35B-A3B on one DGX Spark faster than the Hibana fast mode of services.qwen4, for decode, prompt reading and agent turns, without a loss of quality.
+
+* Summary
+*Level:* prototype · *Tests:* none (benchmarks are the deliverable) · *Docs:* this record
+
+Measured on 20 Dec 2026. Hibana is faster in every measurement. Decode: Hibana 147-149 tok/s on agent turns against 98-101 for sojufx, 207-208 against 117-124 on code at temperature 0, and 131 against 80-87 on prose. Prompt reading (cold): Hibana 5.2 s against 8.2 s at 32K tokens, and 23 s against 35-41 s at 128K. Both reuse a shared prefix on an agent's second turn (0.1-0.2 s against 8 s cold for 32K). The quality gate was level. The sojufx server took 96 minutes to start on this host, against a few minutes for Hibana. Hibana stays; sojufx is not added to spark-model.
+
+** Scope
+*** In scope
+- The sojufx `fastest` profile with RadixArk's official checkpoints, run as a transient unit that conflicts with the spark-model units.
+- The frozen Qwen4 bench and quality gate, plus cold TTFT at 8K, 32K and 128K tokens and a two-turn prefix-cache check.
+*** Out of scope
+- The `lean` profile (a merged fine-tune): the official-weights result did not justify it.
+- Concurrency above one request.
+
+** Acceptance
+*** Core functionality
+- [X] The sojufx server answers on port 8000 and passes the bench's agent turns with valid tool calls (8/8).
+- [X] `* Validation` gives decode tok/s and TTFT for both servers from the same bench, plus cold TTFT at three prompt sizes and the prefix-cache result.
+- [X] The quality gate result is recorded for both servers.
+- [X] `** Decisions` records the recommendation.
+*** Anti-criteria
+- [X] Must not: run two model servers at once (the trial unit conflicts with all four spark-model units).
+- [X] Must not: change the spark host configuration.
+
+** Decisions
+- Keep Hibana; do not add sojufx :: Hibana is faster in decode and in prompt reading, the gate is level, and sojufx starts in 96 minutes here.
+  Rejected:
+  - The `lean` profile: its gain is shorter thinking, not a faster engine, and it changes the weights.
+- Run the two sojufx rounds on one server start, then the Hibana rounds :: A sojufx start takes 96 minutes, so the rounds are S1, S2, H1, H2 instead of ABAB. Hibana's numbers on 18 and 20 Dec agree within 1 %, so drift between the pairs is small.
+
+** Gotchas
+- The recipe's `start.sh` uses the shell variable `NAME` for the container name; our `--impure` environment sets `NAME` to the user's full name. Set `NAME=qwen4-sglang`.
+- On this host the server spent about 85 minutes in weight loading, with one CPU core busy: the n-gram embedding (PLE) copy in `qwen4_exp.py` `copy_ple_rows_to_tp_embedding`, then the per-expert `FusedMoE` loads. The files were in the page cache, so the cause is CPU work, not disk. The recipe reports "several minutes"; the reason for the difference (for example the 4 KiB page kernel against DGX OS) is not known.
+- `make_log_haystack` in the frozen bench makes about 2.3 times more tokens than its target for the Qwen4 tokenizer; `prefill.py` scales its targets.
+- Hibana's first cold 8K prompt in a run took 5.3-5.6 s and the second 1.3 s, in both rounds; the table uses the second.
+
+* Plan
+Retrospective record; the work followed the method of [[file:2026-12-18-hyperflare-vs-hibana-qwen4-spark.org]].
+
+* Implementation
+Trial files on spark (not tracked):
+- `~/projects/sojufx-qwen4`: the recipe at `b282046`. `~/qwen4`: RadixArk `Qwen4-35B-A3B-NVFP4` at `b5e5f103` and `Qwen4-35B-A3B-Dflash2` at `162f0a55`, converted with the recipe's `mx8_convert.py` (stages B and C) and `mx8_draft_convert.py` in the pinned image (`convert.sh`, a few minutes, CPU only). Image `docker.io/lmsysorg/sglang@sha256:ee7b5f2e…` (38.1 GB).
+- `~/projects/sojufx-qwen4-trial`: `bin/docker`, a shim that turns the recipe's `docker run -d --restart … --gpus all` into a foreground `podman run --rm --device nvidia.com/gpu=all`, and `trial-start.sh`, which starts `start.sh` with `PROFILE=fastest` in the transient unit `spark-sojufx-trial` (Conflicts= and After= on the four spark-model units; ExecStopPost removes the container). Served as `Qwen4-35B-A3B` on 0.0.0.0:8000.
+- `~/projects/hyperflare/round2.sh LABEL ROUND`: `round.sh` plus `prefill.py` (cold TTFT at about 8K, 32K and 128K tokens, two each, and a 32K two-turn prefix check). Results are in `~/projects/hyperflare/results/{S1,S2}-sojufx`, `{H1,H2}-hibana`, `gate-sojufx` and `gate-hibana-2`; copies in dotfiles `.tmp/hf-trial/`.
+- After the trial `spark-model switch ds41f` restored the model that ran before.
+
+* Validation
+Frozen bench, one request at a time (decode tok/s, median; TTFT median). `_t0` cells are greedy on both servers.
+
+| Workload | S1 sojufx | S2 sojufx | H1 Hibana | H2 Hibana |
+|---|---|---|---|---|
+| prose_t0 | 87.0 (TTFT 0.094s) | 80.4 (TTFT 0.087s) | 131.2 (TTFT 0.054s) | 130.9 (TTFT 0.052s) |
+| code_t0 | 123.9 (TTFT 0.093s) | 117.3 (TTFT 0.078s) | 208.2 (TTFT 0.057s) | 207.4 (TTFT 0.054s) |
+| image_t0 | 88.5 (TTFT 0.209s) | 99.2 (TTFT 0.105s) | 138.5 (TTFT 0.085s) | 138.2 (TTFT 0.084s) |
+| prose_t1 | 77.6 (TTFT 0.080s) | 76.8 (TTFT 0.088s) | 115.3 (TTFT 0.055s) | 115.3 (TTFT 0.056s) |
+| code_t1 | 105.0 (TTFT 0.081s) | 100.9 (TTFT 0.091s) | 148.1 (TTFT 0.055s) | 146.9 (TTFT 0.057s) |
+| image_t1 | 85.7 (TTFT 0.118s) | 87.0 (TTFT 0.115s) | 132.1 (TTFT 0.079s) | 130.7 (TTFT 0.082s) |
+| agent turns | 98.4 (turn-2 TTFT 0.150s) | 100.8 (turn-2 TTFT 0.092s) | 149.0 (turn-2 TTFT 0.094s) | 147.0 (turn-2 TTFT 0.097s) |
+| min MemAvailable | 29.5 GiB | 29.1 GiB | 36.0 GiB | 36.1 GiB |
+
+Cold prompt reading (TTFT, same prompt text on both servers; token counts from SGLang, which Hibana matched):
+
+| Prompt | sojufx S1 / S2 | Hibana H1 / H2 |
+|---|---|---|
+| 8.1K tokens | 2.02-2.05 s / 2.08-2.09 s | 1.29 s / 1.28 s (second request) |
+| 32.1K tokens | 8.18-8.22 s / 8.27-8.28 s | 5.25-5.34 s / 5.22-5.26 s |
+| 128.1K tokens | 34.6-40.6 s / 34.9-37.9 s | 22.8-22.9 s / 22.7-23.6 s |
+| 32K agent turn 2 (32,064+ cached) | 0.44 s / 0.17 s | 0.23 s / 0.10 s |
+
+About 3,900 tok/s for sojufx at 32K against 6,100 for Hibana. The sojufx figures at 8K and 32K are close to the recipe's own (1.88 s and 7.27 s); its decode figures (259 code, 120 prose with sparkDash) were not reproduced: the server log showed DFlash2 acceptance lengths of 1.7-4.0 on these prompts.
+
+Quality gate (38 runs each):
+
+| Task | sojufx | Hibana (20 Dec) | Hibana (18 Dec) |
+|---|---|---|---|
+| Chain, math, tools, needles | all pass | all pass | all pass |
+| Code | 4/4 | 4/4 | 3/4 (`rle_codec`) |
+| 300-item list | 8/10, 1 loop | 9/10, 1 loop | 7/10, 2 loops |
