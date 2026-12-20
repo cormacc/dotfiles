@@ -102,6 +102,20 @@ Serve Qwen4-35B-A3B (NVFP4) with Hyperflare (NVIDIA/hyperflare-inference, recipe
 :END:
 Recipe: github.com/sojufx/Qwen4-35B-A3B-NVFP4-DGX-Spark-Recipe, profile `fastest` (a pinned SGLang day-0 image with patched files mounted, RadixArk NVFP4 weights converted to MXFP8 for the dense layers, RadixArk DFlash2 drafter, prefix caching). Reported on one Spark with sparkDash (temperature 0, prefix cache on, warmed up): code 259 tok/s, prose 120 tok/s, 685 tok/s total at 4 requests; TTFT 1.88 s at 8K and 7.27 s at 32K. Hibana in our bench: code 208, prose 131, agent turns 148. Do not use the `lean` profile (a merged fine-tune) unless the official-weights result is good. Method as in design/log/2026-12-18-hyperflare-vs-hibana-qwen4-spark.org: a transient unit that conflicts with the spark-model units, the frozen Qwen4 bench and quality gate in ABAB rounds, plus TTFT at 8K and 32K prompts against both servers, and an agent-session check of the prefix cache. Runs in Podman, as Hibana does. Replaces a planned evaluation of Blackwellboy/qwen4-be-spark (uncensored weights; the Basalt route is better tested with bonellisystems, if at all).
 
+** TODO Evaluate faster prompt reading for Qwen4-35B-A3B on the DGX Spark :spark:inference:
+:PROPERTIES:
+:CUSTOM_ID: 66e4e05f-01a5-4e0d-9d1a-2ce143559806
+:CREATED: [2026-12-20 Sun 14:47]
+:END:
+:LOGBOOK:
+- Created [2026-12-20 Sun 14:47]
+:END:
+Goal: shorter time to first token on long agent contexts. Hibana's prompt-reading speed is not measured yet; measure it first (cold prompts at 8K, 32K, 128K and 262K) as the baseline. Candidates from a web search on 20 Dec 2026, all self-reported or community-submitted, none re-run by others:
+- Flux Engine 1.3.3 (github.com/TheApathy/flux-engine; Rust/CUDA, AGPL-3.0; weights JMNI-Labs/Qwen4-35B-A3B-NVFP4-Hybrid): SparkModelBench cold prefill 11,864 tok/s at 32K and 10,338 at 262K (TTFT 25.4 s); code decode 195 tok/s. Build 1153d6b504af has no release tag.
+- ALDRISE Engine 5.9.2 (github.com/Aldrise/aldrise-qwen4-spark; C++17/CUDA 13, Apache-2.0; weights ALDRISE/Qwen4-35B-A3B-ALDRISE-SM121): SparkModelBench 9,992 tok/s at 32K and 9,364 at 262K (TTFT 28.0 s); code decode 232 tok/s.
+- bonellisystems (github.com/bonellisystems/Qwen4-35B-A3B-1x-DGX-Spark; 140-file patch to Basalt ed381d20 and its own SASS optimiser; official weights): own basalt-bench about 10,000 tok/s at 16K and 9,300 at 64K cold; live bench 187-193 tok/s code, 105 prose; claims a 1M-token lossless FP16 KV context at 54-60 tok/s decode, which could replace the hyperflare model.
+Sources: bitwidth.ai 'The SparkModelBench race for Qwen4-35B-A3B on one DGX Spark' (11 Dec 2026); enntity.github.io/sparkmodelbench; the repositories' READMEs. Method as in design/log/2026-12-18-hyperflare-vs-hibana-qwen4-spark.org (transient conflicting unit, frozen Qwen4 bench and quality gate, ABAB rounds), plus cold TTFT at each prompt size. All three are custom builds; check which ones ship a container or binary before choosing.
+
 ** TODO Find why pi -p --model lemonade/<id> sometimes reports the model as not found
 :PROPERTIES:
 :CUSTOM_ID: ad68805f-083c-488c-ac4b-4bd324917f50
