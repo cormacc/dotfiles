@@ -29,8 +29,11 @@ let
 
   ds41fDir = "/home/cormacc/projects/spark-ds41f";
   # The site overlay for the tp1 shape on this host's 4 KiB kernel and Podman.
-  # The checkout does not track it, so it lives here and goes into the store.
-  ds41fSpark = "${pkgs.python3.interpreter} ${ds41fDir}/bin/spark --cluster-config ${./ds41f/tp1-4k.local.json}";
+  # The checkout does not track it, so it lives here, and the unit copies it
+  # into the checkout before each start: bin/spark accepts only a path inside
+  # the repository, after it resolves symlinks.
+  ds41fOverlay = "config/tp1-4k.local.json";
+  ds41fSpark = "${pkgs.python3.interpreter} ${ds41fDir}/bin/spark --cluster-config ${ds41fOverlay}";
 
   # From our nixpkgs: the dgx-spark pin has no cached aarch64 build, and its
   # GraalVM native-image build fails there.
@@ -95,6 +98,7 @@ in
           Group = "users";
           Environment = [ "HOME=/home/cormacc" ];
           WorkingDirectory = ds41fDir;
+          ExecStartPre = "${pkgs.coreutils}/bin/install -m 0644 ${./ds41f/tp1-4k.local.json} ${ds41fDir}/${ds41fOverlay}";
           ExecStart = "${ds41fSpark} cluster start --apply --replace";
           ExecStopPost = "${ds41fSpark} cluster stop --apply";
           TimeoutStartSec = "infinity";
