@@ -9,11 +9,11 @@
 # and append via `extra-substituters` / `extra-trusted-public-keys` so they
 # merge on top of this list rather than replacing it.
 #
-# IMPORTANT: nix.settings.{substituters,trusted-public-keys} REPLACE the
-# defaults; nix.settings.{extra-substituters,extra-trusted-public-keys}
-# MERGE. Use the replacing form here so the same list applies regardless
-# of upstream default churn, and reserve the extra-* form for genuine
-# host-local additions.
+# In NixOS and nix-darwin, nix.settings.{substituters,trusted-public-keys}
+# are list options: definitions from all modules merge, and the module adds
+# cache.nixos.org. Only a raw nix.conf or the command line replaces the
+# defaults with these names. Reserve the extra-* form for host-local
+# additions.
 #
 # Flake nixConfig repeats only the common entries because it cannot select
 # caches by platform. Linux system configurations also retain the Hyprland cache.
