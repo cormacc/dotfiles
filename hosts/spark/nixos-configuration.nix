@@ -24,7 +24,29 @@
   # fixes overlay, which the graham33 cache is built with. Among other things
   # it caps the vLLM build's CUDA targets and parallel jobs, without which a
   # source build of vLLM runs for many hours or is OOM-killed on the Spark.
-  nixpkgs.overlays = [ inputs.dgx-spark.overlays.fixes ];
+  nixpkgs.overlays = [
+    inputs.dgx-spark.overlays.fixes
+    # sway 1.12 builds with -Werror and fails on the dgx-spark pin (d67c86a):
+    # libinput 1.32 adds LIBINPUT_CONFIG_SCROLL_CIRCULAR, which its switch
+    # does not handle. nixpkgs 634ef3af2 adds sway's fix; this applies the
+    # same patch until the pin has it, and skips it once the package does.
+    (final: prev: {
+      # The attribute name must not depend on old.patches, which reads
+      # finalAttrs: only the value is conditional.
+      sway-unwrapped = prev.sway-unwrapped.overrideAttrs (old:
+        let
+          name = "handle-libinput-config-scroll-circular.patch";
+          patches = old.patches or [ ];
+        in {
+          patches = patches ++ prev.lib.optional (!prev.lib.any (p: (p.name or "") == name) patches)
+            (prev.fetchpatch2 {
+              inherit name;
+              url = "https://github.com/swaywm/sway/commit/1652c54b73f67df17b7b4ab0b0f7048204aa8104.patch?full_index=1";
+              hash = "sha256-BZGG0e9vTwCNe1j5J0QUA7wKfqxSEz3w5OH8PgvIL+k=";
+            });
+        });
+    })
+  ];
 
   # graham33 Cachix (the NVIDIA kernel, driver and upstream packages, built
   # against the dgx-spark nixpkgs pin) and the Flox CUDA cache. These merge
