@@ -1,0 +1,76 @@
+diff --git a/zig/build/cuda_server_host.zig b/zig/build/cuda_server_host.zig
+index faa7063d..fc4f783a 100644
+--- a/zig/build/cuda_server_host.zig
++++ b/zig/build/cuda_server_host.zig
+@@ -27,6 +27,7 @@ pub fn steps(b: *std.Build, host: std.Build.ResolvedTarget, cuda: *std.Build.Mod
+     b.step("test-pair-health-host", "Pair failure status, public health and follower owner shutdown without sockets").dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = pair_server, .filters = &.{"pair failure:"} })).step);
+     const server_json = @import("server.zig").addTo(b, server_tests, host, .debug);
+     b.step("test-http-deadline-speech-host", "Pipelined request budgets, HTTP limits and X-Cfg-Gamma for every f32").dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = server_tests, .filters = &.{ "http deadline:", "HTTP limits:", "speech metadata:" } })).step);
++    b.step("test-recipient-replies-host", "Muse recipient replies: reasoning, answer and atem calls, tool name binding").dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = server_tests, .filters = &.{"recipient replies:"} })).step);
+     b.step("test-cache-why-host", "Cache miss metadata, metrics and unchanged replies with diagnostics off").dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = server_tests, .filters = &.{"cache why:"} })).step);
+     b.step("test-parallel-tool-order-host", "Flash Next's positional tool results in call order on every backend").dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = server_tests, .filters = &.{ "parallel tool order:", "Flash Next positional tool results" } })).step);
+     b.step("test-stream-context-http-host", "A chat or completion stream over the window: HTTP 400 before its head").dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = server_tests, .filters = &.{ "context http:", "--check-request refuses a 5-image", "context gate: pre-prepare" } })).step);
+diff --git a/zig/src/server/recipient_reply.zig b/zig/src/server/recipient_reply.zig
+index c2fdcb4f..faac944f 100644
+--- a/zig/src/server/recipient_reply.zig
++++ b/zig/src/server/recipient_reply.zig
+@@ -64,7 +64,7 @@ fn unescape(a: Allocator, s: []const u8) Allocator.Error![]const u8 {
+ }
+ 
+ /// The offered tool's spelling of `name`, as tool_parse matches a call's name; null: not offered.
+-fn offered(a: Allocator, name: []const u8, tools: []const Value) Allocator.Error!?[]const u8 {
++fn offeredExactly(a: Allocator, name: []const u8, tools: []const Value) Allocator.Error!?[]const u8 {
+     for (tools) |tool| {
+         const spelled = try tool_specs.toolName(a, tool);
+         if (spelled.len > 0 and std.ascii.eqlIgnoreCase(spelled, name)) return spelled;
+@@ -72,6 +72,22 @@ fn offered(a: Allocator, name: []const u8, tools: []const Value) Allocator.Error
+     return null;
+ }
+ 
++/// As `offeredExactly`, but also maps `head.tail` to an offered bare `head`, as vLLM's Muse parser does: the
++/// template lists a bare tool's recipient as `"head.*"`, and the model can fill the `*` with the name again or
++/// a verb. `head.head` always maps; another tail maps only when no offered name lives under `head.`, where it
++/// can mean a missing sibling.
++fn offered(a: Allocator, name: []const u8, tools: []const Value) Allocator.Error!?[]const u8 {
++    if (try offeredExactly(a, name, tools)) |spelled| return spelled;
++    const dot = std.mem.indexOfScalar(u8, name, '.') orelse return null;
++    const head = name[0..dot];
++    const spelled = (try offeredExactly(a, head, tools)) orelse return null;
++    if (!std.ascii.eqlIgnoreCase(head, name[dot + 1 ..])) for (tools) |tool| {
++        const other = try tool_specs.toolName(a, tool);
++        if (other.len > head.len and other[head.len] == '.' and std.ascii.startsWithIgnoreCase(other, head)) return null;
++    };
++    return spelled;
++}
++
+ /// A call message as the `<tool_call>` markup tool_parse reads, a cut one left open; null: keep the model's text.
+ pub fn calls(a: Allocator, body: []const u8, recipient: []const u8, tools: []const Value, end: End) Allocator.Error!?[]const u8 {
+     if (tools.len == 0 or end == .stopped) return null; // no tools offered, or a stop string inside the call
+diff --git a/zig/src/server/recipient_reply_test.zig b/zig/src/server/recipient_reply_test.zig
+index d08480da..1504433b 100644
+--- a/zig/src/server/recipient_reply_test.zig
++++ b/zig/src/server/recipient_reply_test.zig
+@@ -280,6 +280,23 @@ test "recipient replies: atem calls become OpenAI calls with schema-typed argume
+     try std.testing.expect((try recipient_reply.calls(a, "no calls here", "get_weather", tools, .ended)) == null);
+ }
+ 
++test "recipient replies: a bare tool's head.tail name maps to the tool unless a sibling lives under head" {
++    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
++    defer arena.deinit();
++    const a = arena.allocator();
++    const bare = (try json.parse(a, "[{\"type\":\"function\",\"function\":{\"name\":\"bash\"}}]")).ok.array;
++    const call = "<atem:function_calls>\n<atem:invoke name=\"bash.bash\">\n</atem:invoke>\n</atem:function_calls>";
++    const want = "<tool_call>\n<function=bash>\n</function>\n</tool_call>";
++    try std.testing.expectEqualStrings(want, (try recipient_reply.calls(a, call, "bash.bash", bare, .ended)).?);
++    const verb = "<atem:function_calls>\n<atem:invoke name=\"bash.run\">\n</atem:invoke>\n</atem:function_calls>";
++    try std.testing.expectEqualStrings(want, (try recipient_reply.calls(a, verb, "bash.run", bare, .ended)).?);
++    const sibling = (try json.parse(a, "[{\"type\":\"function\",\"function\":{\"name\":\"bash\"}},{\"type\":\"function\",\"function\":{\"name\":\"bash.exec\"}}]")).ok.array;
++    try std.testing.expect((try recipient_reply.calls(a, verb, "bash.run", sibling, .ended)) == null);
++    try std.testing.expectEqualStrings(want, (try recipient_reply.calls(a, call, "bash.bash", sibling, .ended)).?);
++    const other = "<atem:function_calls>\n<atem:invoke name=\"read.read\">\n</atem:invoke>\n</atem:function_calls>";
++    try std.testing.expect((try recipient_reply.calls(a, other, "read.read", bare, .ended)) == null);
++}
++
+ test "recipient replies: whole and streamed chats show the same reasoning, answer and calls" {
+     const cases = [_]struct { reply: []const u8, body: []const u8, content: []const u8, reasoning: []const u8, arguments: []const u8, calls: usize }{
+         .{ .reply = chat_reply, .body = ask ++ "}", .content = "Blue sky.", .reasoning = "The sky question is simple.", .arguments = "", .calls = 0 },

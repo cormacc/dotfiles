@@ -1,0 +1,131 @@
+#+TITLE: Evaluate Muse Glimmer 1.5 30B on the DGX Spark for quality against Qwen4
+#+DATE: 2026-12-20 Sun
+#+PARENT: [[task:b30a9984-0f78-4f07-80b4-8ad1be212eac][Evaluate Muse Glimmer 1.5 30B on the DGX Spark for quality against Qwen4]]
+#+SETUPFILE: ../../TASKS.setup.org
+#+SESSION: pi:01a294d6-91f3-7135-84a3-2273df916286 xps15 [2026-12-20 Sun 19:03]
+#+NO_SPEC: true
+
+* Intent
+Find whether Muse Glimmer 1.5 30B gives better results than Qwen4-35B-A3B (Hibana) on our agent and coding tasks, measure its speed, and add it to spark-model if it is worth keeping.
+
+* Summary
+*Level:* prototype · *Tests:* the pi `spark` extension test covers the new name; the NixOS unit is evaluated, not yet deployed · *Docs:* this record, README.org, the `spark` extension README
+
+Measured on 20 Dec 2026 with the recipe tonyd2wild/Muse-Glimmer-1.5-30B-NVFP4-DGX-Spark at `8716dad` (default "Opt5a" settings). Quality: Glimmer passed 11 of 12 pi agent runs against 8 of 12 for Qwen4; Qwen4 failed the Clojure task in all three runs because it reasoned until the 32,768-token output limit and wrote no code. On the frozen quality gate Glimmer passed every chain, math, code, tool and needle task, with 8/10 on the 300-item list and no loops, the same as or better than Hibana. Speed: Glimmer decodes 110-111 tok/s on agent turns against 147-149 for Hibana, but only 45-48 tok/s on code and prose at temperature 0 against 131-208. Cold prompt reading is about 2 times slower (9.6 s against 5.3 s for the same 32K-token text). Glimmer is added to spark-model as the fifth model, `glimmer`, for agent work where quality matters more than speed; qwen4 stays the default. The declared unit runs TensorFold from MiaAI-Lab/Muse-Glimmer-1.5-DGX-Spark plus our tool-name patch, which passed 12/12 agent runs and reads prompts 2 times faster than the vLLM recipe (`** TensorFold engine (MiaAI-Lab recipe)`); unpatched TensorFold 1.4.10 was much slower.
+
+** Scope
+*** In scope
+- The recipe's default vLLM configuration, as a transient unit for the trial and as a declared unit in hosts/spark/models.nix.
+- Four agent tasks in pi with hidden checks, three runs for each model; the frozen Qwen4 bench, prompt-reading test and quality gate.
+*** Out of scope
+- The recipe's optional settings (INT4 KV, FLASHINFER prefill) and its SGLang path.
+- Concurrency above one request, and contexts above 128K text.
+
+** Acceptance
+*** Core functionality
+- [X] `* Validation` gives the pi agent task results for both models from the same harness and settings.
+- [X] `* Validation` gives Glimmer's decode tok/s, TTFT, cold prompt reading and quality gate, beside the Hibana figures of 20 Dec.
+- [X] spark-model lists `glimmer`, and its unit conflicts with the other four. cmd: nix eval --impure --json '.#nixosConfigurations.spark.config.systemd.services.podman-muse-glimmer.conflicts'
+- [X] pi selects `spark/muse-glimmer-1.5-30b` and maps each thinking level to a value that the chat template accepts.
+- [X] `spark-model switch glimmer` starts the declared unit on spark and the API answers: deployed 29 Dec (system `vmx9qwmx…-27.05.20261213.d67c86a`); API ready 25 s after the switch; a pi turn on `spark/muse-glimmer-1.5-30b:high` made a bash tool call and answered.
+*** Anti-criteria
+- [X] `glimmer-tensorfold-image.service` runs before the container and skips the build when the tag exists (29 Dec: Result=success, no build; the tested image was tagged `localhost/glimmer-tensorfold:d722029cd231` on 25 Dec). A build from an empty store is not yet exercised.
+- [X] Must not: run two model servers at once (the trial unit had Conflicts= on all four spark-model units).
+- [X] Must not: start Glimmer at boot (`autoStart = false`).
+
+** Decisions
+- Add Glimmer as a fifth model; keep qwen4 as the default :: Glimmer finished tasks that Qwen4 could not, but it decodes 1.3 to 4.5 times slower and reads prompts about 2 times slower.
+- Use `virtualisation.oci-containers` for the unit, not the recipe's start.sh :: The option gives Conflicts=, journald logs and container removal; the flags are the same as start.sh with its defaults. The checkpoints stay outside the store at `~/models/muse-glimmer-1.5` (19.3 GB).
+- Serve Glimmer on TensorFold (MiaAI recipe plus patch 0002), not vLLM :: With the patch it passed 12/12 agent runs and finished them faster (prompt reading 2 times faster, TTFT 3-4 times lower, decode 35-56 % faster at temperature 1). Costs: prose at temperature 0 is 28 % slower, agent-turn decode is not faster, 8 streams instead of 64, and the engine is a 15,663-line third-party patch on TensorFold 7436b454.
+- Build the TensorFold image on the host from a context pinned in Nix :: `glimmerContext` is the recipe's `zig/` (Dockerfile and patch 0001, `fetchFromGitHub` at `85b03b3`) plus our patch 0002 from `hosts/spark/glimmer/`. The image tag is a hash of the context's store path, and the oneshot `glimmer-tensorfold-image` runs `podman build` only when that tag is missing. The build fetches pinned commits (TensorFold, xgrammar) and a SHA-256-pinned Zig; the base image `nvcr.io/nvidia/pytorch:26.07-py3` is pinned by tag only.
+- Do not use unpatched TensorFold 1.4.10 :: Tested on 25 Dec as a cleaner base (signed release archive, no CUDA build, includes the upstream tool-name fix). It read prompts 4 times slower than the MiaAI build (32K text 18.3 s against 4.9 s; 128K 109 s against 25 s), decoded slower (code at temperature 0 31 tok/s against 47; agent turns 70 against 88-103 tok/s), fit 6 streams at 1M context, refused the checkpoint's FP8 vision tower, and refuses a keyless LAN bind.
+- Do not use the Unsloth `UD-IQ4_XS` GGUF :: It has lower KLD to BF16 than Meta's NVFP4 QAT checkpoint (0.031 against 0.055-0.144 by set, Unsloth's figures), but it is a llama.cpp format: TensorFold's Glimmer patch reads safetensors only, and both recipes' kernels and overlays are for the NVFP4 checkpoint (GGUF support in vLLM for this architecture was not checked). Lower KLD to BF16 is also not task accuracy: the QAT checkpoint is a different model trained to work at 4 bits.
+- Map pi's `off` to null and `minimal` to `low` :: The chat template raises on any `reasoning_effort` other than low, medium, high and xhigh, and reasoning cannot be disabled.
+
+** Gotchas
+- Qwen4 on Hibana spent its whole 32,768-token output budget reasoning on the semver task in all three runs (53-56 K characters of thinking, no tool call). A larger `maxTokens` could change that result; it was not tested.
+- vLLM does not report cached prompt tokens in `usage` (pi shows `cacheRead` 0), but it reuses the prefix: turn 2 of a 20.8K-token agent prompt took 0.29 s against 9.7 s cold.
+- The Glimmer tokenizer makes about 35 % fewer tokens than Qwen4's for the bench's log text (20.8K against 32.1K), so compare prompt reading by text, not by token count.
+- The deploy of 29 Dec also needed two host-wide changes. sway 1.12 failed to build on the dgx-spark nixpkgs pin (`d67c86a`) with libinput 1.32 (`LIBINPUT_CONFIG_SCROLL_CIRCULAR` under `-Werror`); `hosts/spark/nixos-configuration.nix` adds sway's upstream patch (nixpkgs `634ef3af2`) until the pin has it. And `nixos-base.nix` sets `i18n.supportedLocales = [ "all" ]`: the short list built its own `glibc-locales`, which compiles glibc, and that build beside ds41f left about 4 GiB free and made spark unreachable over SSH until it was stopped.
+- The recipe's start.sh uses Docker; the trial and the declared unit use rootful Podman with the CDI device `nvidia.com/gpu=all`.
+
+* Plan
+Retrospective record; the method follows [[file:2026-12-18-hyperflare-vs-hibana-qwen4-spark.org]].
+
+* Implementation
+- hosts/spark/models.nix: `units.glimmer = "podman-muse-glimmer"`; the container `muse-glimmer` runs `tensorfold-native serve` with the MiaAI start.sh defaults (image `localhost/glimmer-tensorfold:<context hash>`, `pull = "never"`), and requires `glimmer-tensorfold-image.service`. Patch 0002 is in `hosts/spark/glimmer/`. The first declaration (20 Dec) used the vLLM recipe: image `vllm/vllm-openai@sha256:2abda28d…` with tonyd2wild's four overlays, never committed; its flags are those of the trial's `~/projects/muse-glimmer-trial/serve.sh` on spark. Its compile cache `/var/cache/muse-glimmer` on spark is no longer used.
+- dotagents `pi/models.json`: model `muse-glimmer-1.5-30b` in the `spark` provider (1,048,576-token context, text and image, `thinkingLevelMap` as in `** Decisions`). `pi/extensions/spark/index.ts`: `glimmer` in the name map.
+- Trial files on spark (not tracked): `~/projects/muse-glimmer` (the recipe at `8716dad`), `~/models/muse-glimmer-1.5` (checkpoints `10be8b0a` and `29586efd`, checked with the recipe's `verify_download.sh`), `~/projects/muse-glimmer-trial` (`serve.sh` and `trial-start.sh`, transient unit `spark-glimmer-trial`), `~/projects/hyperflare/glimmer-all.sh` and `bench-q4/gate_glimmer.py`. Results are in `~/projects/hyperflare/results/{glimmer-a1,glimmer-a2,gate-glimmer,glimmer-prefill.json}`, with copies in dotfiles `.tmp/glimmer-trial/`.
+- Agent harness (dotfiles `.tmp/glimmer-trial/`, not tracked): `run-agent.clj` runs `pi --mode json` with only the built-in tools (no extensions, skills or context files) on a fresh copy of each task, then runs the task's hidden check. Thinking level `high` for both models.
+- After the trial `spark-model switch ds41f` restored the model that ran before.
+
+* Validation
+Agent tasks in pi, three runs for each model (pass count; median wall time; median output tokens; median turns):
+
+| Task | Glimmer | Qwen4 (Hibana) |
+|---|---|---|
+| t1: fix three bugs in a Python module (12 hidden checks) | 3/3; 43 s; 2,017; 4 | 3/3; 39 s; 7,059; 7 |
+| t2: implement SemVer parse, compare and bump in Babashka, with tests (20 hidden checks) | 2/3; 239 s; 11,711; 11 | 0/3; 94 s; 16,621; 3 |
+| t3: rename a field across a Python package, keep old input working, add a method | 3/3; 35 s; 2,728; 7 | 3/3; 12 s; 2,457; 7 |
+| t4: answer five questions about hosts/spark/models.nix | 3/3; 30 s; 1,593; 3 | 3/3; 7 s; 947; 3 |
+
+Glimmer's failed t2 run (run 3) wrote a test suite that does not finish and ordered `1.0.0-alpha.1` before `1.0.0-alpha` (19/20); the harness stopped it at 1,800 s. Each hidden check was tested against a reference solution (pass) and the unchanged task (fail); the t4 check was corrected after it rejected two correct Qwen4 answers, and all runs were scored with the corrected check.
+
+Frozen bench, one request at a time (decode tok/s, median; TTFT median). Hibana figures are H1 and H2 of 20 Dec from [[file:2026-12-20-sojufx-sglang-vs-hibana-qwen4-spark.org]].
+
+| Workload | Glimmer A1 | Glimmer A2 | Hibana H1 | Hibana H2 |
+|---|---|---|---|---|
+| prose_t0 | 48.4 (TTFT 0.259 s) | 48.0 (TTFT 0.269 s) | 131.2 (0.054 s) | 130.9 (0.052 s) |
+| code_t0 | 46.0 (0.229 s) | 44.9 (0.285 s) | 208.2 (0.057 s) | 207.4 (0.054 s) |
+| image_t0 | 47.2 (0.253 s) | 46.8 (0.244 s) | 138.5 (0.085 s) | 138.2 (0.084 s) |
+| prose_t1 | 43.0 (0.269 s) | 41.2 (0.270 s) | 115.3 (0.055 s) | 115.3 (0.056 s) |
+| code_t1 | 36.9 (0.276 s) | 38.2 (0.285 s) | 148.1 (0.055 s) | 146.9 (0.057 s) |
+| image_t1 | 58.7 (0.243 s) | 54.2 (0.242 s) | 132.1 (0.079 s) | 130.7 (0.082 s) |
+| agent turns (8/8 tool calls, no degeneration) | 110.4 (turn-2 TTFT 0.299 s) | 110.8 (0.271 s) | 149.0 (0.094 s) | 147.0 (0.097 s) |
+| min MemAvailable | 19.3 GiB | 19.2 GiB | 36.0 GiB | 36.1 GiB |
+
+Cold prompt reading (TTFT, same prompt text as the Hibana test; Glimmer token counts):
+
+| Prompt text | Glimmer | Hibana |
+|---|---|---|
+| 8K Qwen4 tokens (5.4K Glimmer tokens) | 2.28-2.33 s | 1.28-1.29 s |
+| 32K Qwen4 tokens (20.8K) | 9.61-9.63 s | 5.22-5.34 s |
+| 128K Qwen4 tokens (82.5K) | 53.2-53.3 s | 22.7-23.6 s |
+| 32K agent turn 2 (prefix cached) | 0.29 s | 0.10-0.23 s |
+
+Quality gate (38 runs; `gate_glimmer.py` is the frozen gate with Glimmer's model id): chain 10/10, math 5/5, code 4/4, tools 6/6, needles 3/3 (to 139K tokens), 300-item list 8/10 (score 0.85), 0 loops. Hibana on 20 Dec: all pass except the list, 9/10 with 1 loop.
+
+Server: cold start 471 s (weights, compile and CUDA graphs); KV pool 10,250,501 tokens (recipe: 10,233,645); no errors in the unit's journal.
+
+** TensorFold engine (MiaAI-Lab recipe)
+Measured on 22 Dec 2026 with MiaAI-Lab/Muse-Glimmer-1.5-DGX-Spark at `85b03b3` (TensorFold `7436b454` with the recipe's GB10 patch, image `localhost/glimmer-tensorfold:85b03b3` built with rootful Podman), the same checkpoints and the recipe's defaults: 63-node DFlash-2 tree, FP8 KV, 8 streams, the recipe's chat template (it pre-opens the `to=self` reasoning message). Transient unit `spark-glimmer-tf-trial` from `~/projects/muse-glimmer-trial/serve-tf.sh`; `--loop-guard` is off (TensorFold's default).
+
+| Workload | TensorFold T1 | TensorFold T2 | vLLM A1 |
+|---|---|---|---|
+| prose_t0 | 34.8 (TTFT 0.071 s) | 34.6 (0.071 s) | 48.4 (0.259 s) |
+| code_t0 | 47.1 (0.072 s) | 46.8 (0.071 s) | 46.0 (0.229 s) |
+| image_t0 | 46.0 (0.478 s) | 45.9 (0.477 s) | 47.2 (0.253 s) |
+| prose_t1 | 65.0 (0.071 s) | 65.0 (0.071 s) | 43.0 (0.269 s) |
+| code_t1 | 57.7 (0.072 s) | 57.8 (0.072 s) | 36.9 (0.276 s) |
+| image_t1 | 69.6 (0.481 s) | 70.3 (0.484 s) | 58.7 (0.243 s) |
+| agent turns (8/8 tool calls, no degeneration) | 102.8 (turn-2 TTFT 0.170 s) | 88.2 (0.077 s) | 110.4 (0.299 s) |
+| min MemAvailable | 18.3 GiB | 18.1 GiB | 19.3 GiB |
+
+Cold prompt reading: 8K text 1.20-1.22 s, 32K text 4.89-4.90 s, 128K text 25.4 s (vLLM 2.3, 9.6 and 53.2 s; Hibana 1.3, 5.3 and 23 s); 32K agent turn 2 with the prefix cached 0.17 s. Quality gate: 38/38, including the 300-item list 10/10, 0 loops. Start to a ready API: 20 s.
+
+pi agent tasks, three runs (passes; median s): t1 1/3, t2 3/3 (200 s), t3 3/3 (34 s), t4 2/3 (16 s). All three failures ended after the first turn: the model wrote the tool call as `<atem:function_calls>` markup inside its answer message (name `bash.bash`), and TensorFold returned it as text with `finish_reason` `stop`. TensorFold parses a call block only in a message whose header names a tool recipient (`kindOf` in `zig/src/server/recipient_reply.zig`). A direct probe (first turn of t1, two tools, effort `high`, 20 requests) gave 6/20 such leaks on TensorFold and 0/20 on vLLM; vLLM also had none in its 12 agent runs. Without the leaks, TensorFold passed 9/9 agent runs.
+
+Cause and fix: raw `/v1/completions` turns (30/30) were all well-formed `to=bash` call messages, so the model's framing was not the fault. In every leak the invoke name was `bash.bash`: the template lists a bare tool's recipient as `"bash.*"`, and the model can fill the `*` with the name again. vLLM's parser maps `head.head` to `head` (`_normalize_name` in `vllm/tool_parsers/muse_tool_parser.py`); TensorFold's `offered()` matched exact names only, so `calls()` returned null and the call stayed as answer text. Patch `0002-muse-recipient-tool-name-binding.patch` (in `~/projects/muse-glimmer-tf/zig/patches-upstream/` on spark; image `localhost/glimmer-tensorfold:85b03b3-p2`) ports vLLM's rule: `head.head` maps to an offered `head`, another tail maps only when no offered name lives under `head.`. It adds the test "recipient replies: a bare tool's head.tail name maps to the tool unless a sibling lives under head" and the build step `test-recipient-replies-host`: 72/72 pass with the fix; with `offered()` reverted the new test fails at its first assertion. After the fix: probe 20/20 parsed; pi agent tasks 12/12 (median s: t1 28, t2 168, t3 37, t4 15; vLLM 43, 239, 35, 30).
+
+** Unpatched TensorFold 1.4.10
+Measured on 25 Dec 2026: image `localhost/tensorfold:1.4.10` from the release's Dockerfile (signed `linux-aarch64` archive, signature and checksums verified at build), the checkpoint's own chat template, `--parallel auto` (6 streams), no `--vision` (the release refuses the checkpoint's FP8 vision tower). Transient unit `spark-glimmer-tf1410-trial` from `~/projects/muse-glimmer-trial/serve-tf1410.sh`, bound keyless on 127.0.0.1 for the on-host benches because 1.4.10 refuses a keyless LAN bind (the benches check their own hashes and send no key). One round only: the gaps are 2-4 times the round-to-round spread.
+
+| Workload | 1.4.10 |
+|---|---|
+| prose_t0 | 35.9 (TTFT 0.228 s) |
+| code_t0 | 31.0 (0.239 s) |
+| image workloads | failed (no vision) |
+| agent turns (8/8 tool calls, no degeneration) | 69.6 (turn-2 TTFT 0.688 s) |
+| min MemAvailable | 12.7 GiB |
+
+Cold prompt reading: 8K text 4.60-4.70 s, 32K 18.3-18.4 s, 128K 109.4-109.5 s; 32K agent turn 2 with the prefix cached 2.6 s. Tool-call probe (20 first turns): 20/20 parsed. Gate, second round and pi agent tasks were not run.

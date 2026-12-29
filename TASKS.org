@@ -119,15 +119,56 @@ Goal: shorter time to first token on long agent contexts. Hibana baseline (20 De
 - bonellisystems (github.com/bonellisystems/Qwen4-35B-A3B-1x-DGX-Spark; 140-file patch to Basalt ed381d20 and its own SASS optimiser; official weights): own basalt-bench about 10,000 tok/s at 16K and 9,300 at 64K cold; live bench 187-193 tok/s code, 105 prose; claims a 1M-token lossless FP16 KV context at 54-60 tok/s decode, which could replace the hyperflare model.
 Sources: bitwidth.ai 'The SparkModelBench race for Qwen4-35B-A3B on one DGX Spark' (11 Dec 2026); enntity.github.io/sparkmodelbench; the repositories' READMEs. Method as in design/log/2026-12-18-hyperflare-vs-hibana-qwen4-spark.org (transient conflicting unit, frozen Qwen4 bench and quality gate, ABAB rounds), plus cold TTFT at each prompt size. All three are custom builds; check which ones ship a container or binary before choosing.
 
-** TODO Evaluate Muse Glimmer 1.5 30B on the DGX Spark for quality against Qwen4 :spark:inference:
+** STARTED Evaluate Muse Glimmer 1.5 30B on the DGX Spark for quality against Qwen4 :spark:inference:
 :PROPERTIES:
 :CUSTOM_ID: b30a9984-0f78-4f07-80b4-8ad1be212eac
 :CREATED: [2026-12-20 Sun 14:50]
+:STARTED: [2026-12-20 Sun 21:12]
+:HANDOFF: Deployed 29 Dec and committed; glimmer runs on TensorFold and pi works. Remaining: close with the org-plan closure prune.
 :END:
 :LOGBOOK:
 - Created [2026-12-20 Sun 14:50]
+- State "STARTED" from "TODO" [2026-12-20 Sun 21:12]
 :END:
+#+IMPORT: [[plan:2026-12-20-evaluate-muse-glimmer-1-5-30b-on-the-dgx.org]]
 Goal: find whether Muse Glimmer 1.5 30B (Meta, dense 30B, released 18 Dec 2026, Apache-2.0 with Meta's usage policy) gives better results than Qwen4-35B-A3B on our agent and coding tasks; speed is secondary. Recipe: github.com/tonyd2wild/Muse-Glimmer-1.5-30B-NVFP4-DGX-Spark (pinned image vllm/vllm-openai:nightly-bbeefbde4d0914d96e92674cce4458e0bcce4b22 plus 4 read-only overlay files; checkpoint meta-models/Muse-Glimmer-1.5-30B-NVFP4 with the NVFP4-assistant DFlash-2 drafter). Reported on one Spark: 76.7 tok/s code, 54.5 prose, 80.4 reasoning (47 prose at temperature 1.0), 1M context, 10.2M-token FP8 KV pool, 17 GiB MemAvailable under load. The weight-read floor is 73.6 ms per step, so decode will stay well below Hibana Qwen4 (148 tok/s agent turns). Alternatives if it fails: the official vLLM recipe (recipes.vllm.ai) or PlusTen-AI/Muse-Glimmer-1.5-TP1-2 (own engine; 47 tok/s code, 3,085 tok/s prompt reading at 16K). Method as in design/log/2026-12-18-hyperflare-vs-hibana-qwen4-spark.org: a transient unit that conflicts with the spark-model units; a quality comparison on the same tasks for both models (the frozen Qwen4 gate where its prompts fit Glimmer's chat format and parsers, plus agent sessions in pi); speed with the frozen bench. Notes: reasoning is always on (reasoning_effort low/medium/high/xhigh), and tool calls need the muse_glimmer parsers, so pi needs a new provider entry. If it wins on quality, add it to the units map as a fifth model.
+
+** TODO Upstream the TensorFold tool-name fix for Muse Glimmer; rebase the spark recipe on TensorFold v1.4.10 :spark:inference:
+:PROPERTIES:
+:CUSTOM_ID: 119f8147-3672-488a-877e-f6c665d9bad3
+:CREATED: [2026-12-25 Fri 10:41]
+:HANDOFF: Step 3 done 2026-12-25: unpatched TensorFold 1.4.10 read prompts 4x slower than the MiaAI build, refused the FP8 vision tower and fits 6 streams; rejected (record: ** Unpatched TensorFold 1.4.10). The spark keeps the MiaAI build plus our patch 0002 (hosts/spark/glimmer/). Remaining: steps 1 and 2; also ask MiaAI to rebase on a TensorFold with 24681b2cc.
+:END:
+:LOGBOOK:
+- Created [2026-12-25 Fri 10:41]
+:END:
+Checked 2026-12-25. Our patch 0002-muse-recipient-tool-name-binding.patch (copy in the Spark recipe clone ~/projects/muse-glimmer-tf/zig/patches-upstream/; record: design/log/2026-12-20-evaluate-muse-glimmer-1-5-30b-on-the-dgx.org) maps a Muse invoke name head.tail to an offered bare tool head.
+
+Upstream state:
+- ashhart/TensorFold fixed the doubled case (bash.bash) in 24681b2cc (22 Dec), with follow-ups febf473dc, 3da8cf96e and 6bf1d145c; all are in tag v1.4.10 (25 Dec). Its offered() maps only the exact doubled form, not head.verb (for example bash.run), which our patch and vLLM's _normalize_name map when no offered name lives under head.
+- TensorFold v1.4.9 and later serve Muse Glimmer ModelOpt NVFP4 with DFlash-2 natively (#10478), so MiaAI's 15,663-line patch may be unnecessary.
+- MiaAI-Lab/Muse-Glimmer-1.5-DGX-Spark is still at 85b03b3, pinned to TensorFold 7436b454 (before both). Its 0001 patch does not apply to TensorFold HEAD.
+
+Steps:
+1. Propose the head.verb mapping to ashhart/TensorFold (an issue or a pull request with our test), citing vLLM's rule.
+2. Tell MiaAI-Lab that TensorFold 24681b2cc fixes the leaked tool calls (6 of 20 first turns on 85b03b3), and suggest a bump of the pin.
+3. Evaluate plain TensorFold v1.4.10 on the Spark with the same benches, gate and pi agent tasks; if it matches, drop both local patches.
+
+** TODO Update the dgx-spark input after graham33/nixos-dgx-spark#209 merges; drop the sway overlay :spark:nix:
+:PROPERTIES:
+:CUSTOM_ID: cc6c99e8-db18-4fde-8db0-e175dd906599
+:CREATED: [2026-12-29 Tue 12:14]
+:END:
+:LOGBOOK:
+- Created [2026-12-29 Tue 12:14]
+:END:
+Checked 2026-12-29. PR #209 (open, automated flake.lock update) moves the dgx-spark nixpkgs pin from d67c86a to 8d5d921ef (27 Dec), which contains nixpkgs 634ef3af2, the sway fix for libinput 1.32. The Spark's system closure holds no CUDA userspace; the pin matters for the custom kernel linux-7.0.14-nvidia, nvidia-open 620.70.06 and the driver userspace, which graham33's Cachix builds for their pin.
+
+Steps:
+1. After the merge: nix flake update dgx-spark; check graham33's Cachix has the new kernel (nix build --dry-run of the Spark toplevel shows no linux-*-nvidia build).
+2. Remove the sway-unwrapped overlay in hosts/spark/nixos-configuration.nix (it already skips itself when the package has the patch).
+3. Compare boot.kernelPackages.kernel.version and hardware.nvidia.package.version with the running system (uname -r, nvidia-smi). If either changes, plan a reboot right after the switch: a switch alone loads new driver userspace against the old module.
+4. Stop the running model, deploy (README.org, Spark section), reboot if step 3 requires it, then spark-model switch to a model and check it answers.
 
 ** TODO Find why pi -p --model lemonade/<id> sometimes reports the model as not found
 :PROPERTIES:
