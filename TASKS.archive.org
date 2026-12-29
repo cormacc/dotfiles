@@ -389,7 +389,6 @@ CLOSED: [2026-12-29 Tue 12:49]
 :END:
 #+IMPORT: [[plan:2026-12-20-evaluate-muse-glimmer-1-5-30b-on-the-dgx.org]]
 Goal: find whether Muse Glimmer 1.5 30B (Meta, dense 30B, released 18 Dec 2026, Apache-2.0 with Meta's usage policy) gives better results than Qwen4-35B-A3B on our agent and coding tasks; speed is secondary. Recipe: github.com/tonyd2wild/Muse-Glimmer-1.5-30B-NVFP4-DGX-Spark (pinned image vllm/vllm-openai:nightly-bbeefbde4d0914d96e92674cce4458e0bcce4b22 plus 4 read-only overlay files; checkpoint meta-models/Muse-Glimmer-1.5-30B-NVFP4 with the NVFP4-assistant DFlash-2 drafter). Reported on one Spark: 76.7 tok/s code, 54.5 prose, 80.4 reasoning (47 prose at temperature 1.0), 1M context, 10.2M-token FP8 KV pool, 17 GiB MemAvailable under load. The weight-read floor is 73.6 ms per step, so decode will stay well below Hibana Qwen4 (148 tok/s agent turns). Alternatives if it fails: the official vLLM recipe (recipes.vllm.ai) or PlusTen-AI/Muse-Glimmer-1.5-TP1-2 (own engine; 47 tok/s code, 3,085 tok/s prompt reading at 16K). Method as in design/log/2026-12-18-hyperflare-vs-hibana-qwen4-spark.org: a transient unit that conflicts with the spark-model units; a quality comparison on the same tasks for both models (the frozen Qwen4 gate where its prompts fit Glimmer's chat format and parsers, plus agent sessions in pi); speed with the frozen bench. Notes: reasoning is always on (reasoning_effort low/medium/high/xhigh), and tool calls need the muse_glimmer parsers, so pi needs a new provider entry. If it wins on quality, add it to the units map as a fifth model.
-
 ** DONE Add as-org.el to the Emacs config -- https://github.com/agzam/as-org.el :emacs:
 CLOSED: [2026-12-29 Tue 12:57]
 :PROPERTIES:
@@ -406,3 +405,16 @@ as-org (v2.1.0, needs Emacs 29.1) opens a Markdown buffer as an Org mirror, or a
 
 - Add it to the default config, editors/emacs/minimal/config.org (and corgi if wanted).
 - Decide whether it replaces the whole-file converters editors/emacs/bin/md2org and org2md.
+
+** DONE Investigate remoto.el -- https://github.com/agzam/remoto.el
+CLOSED: [2026-12-29 Tue 15:09]
+:PROPERTIES:
+:CUSTOM_ID: 4b72aa97-29d9-4ce4-afaf-0fd303abeb86
+:CREATED: [2026-12-07 Mon 09:57]
+:ARCHIVED: [2026-12-29 Tue 15:09]
+:ARCHIVE_OLPATH: Improvements
+:END:
+:LOGBOOK:
+- Created [2026-12-07 Mon 09:57]
+- State "DONE" from "TODO" [2026-12-29 Tue 15:09]
+:END:

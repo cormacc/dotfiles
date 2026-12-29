@@ -46,6 +46,7 @@ A literate, Evil-based Emacs configuration, small enough to read end to end.
   - [[#corfu][corfu]]
   - [[#embark-and-wgrep][embark and wgrep]]
 - [[#version-control][Version control]]
+  - [[#remote-repositories-remoto][Remote repositories (remoto)]]
 - [[#tools][Tools]]
   - [[#tree-sitter][Tree-sitter]]
   - [[#editorconfig][editorconfig]]
@@ -1214,6 +1215,71 @@ TAB is indentation only ([[#indentation][Indentation]]), so completion comes fro
 ;; We use git. Don't try all the other VC systems in existence first.
 (setq vc-handled-backends '(Git))
 
+#+end_src
+
+** Remote repositories (remoto)
+
+[[https://github.com/agzam/remoto.el][remoto.el]] browses a GitHub or Codeberg repository as a read-only file tree, without a clone: =find-file=, Dired, completion and project.el work on paths such as =/gh:owner/repo@tag:/src=. Use it to read the source of a dependency, or to glance at a repository, when a clone is more work than the question. It installs from GitHub, because the Elpaca MELPA menu cache on some hosts predates the MELPA recipe.
+
+The package autoloads a handler for the =/gh:= and =/cb:= prefixes, so it loads at the first remote path or command. =global-remoto-mode= then turns on and says so once in the echo area. Public repositories need no token. =M-x remoto-login= adds a token, for private repositories and a rate limit of 5,000 requests an hour instead of 60.
+
+=dep-source-browse= (in =lisp/dep-source.el= beside this file) opens the repository of the dependency at point, at the version that the project pins:
+
+| Reference at point                                    | Example                                      | Opens at          |
+|-------------------------------------------------------+----------------------------------------------+-------------------|
+| Nix flake reference                                   | =github:NixOS/nixpkgs/nixos-unstable=        | the ref           |
+| Forge URL, also a =git+= flake URL with =?ref==       | =https://github.com/agzam/remoto.el=         | the ref, if any   |
+| =flake.lock= node of type =github=                    | point in the node                            | the locked =rev=  |
+| deps.edn git coordinate                               | =:git/url=, with =:git/tag= or =:git/sha=    | the tag or SHA    |
+| deps.edn lib =io.github.OWNER/REPO=, =com.github.…=  | =io.github.clojure/tools.build=              | the tag or SHA    |
+| Maven coordinate (deps.edn =:mvn/version=, project.clj) | =metosin/malli {:mvn/version "0.16.4"}=     | the POM's =<scm>= tag |
+
+A Maven coordinate resolves through the =<scm>= element of its POM. The POM comes from =~/.m2= when the dependency is downloaded, else from Maven Central or Clojars. In a coordinate, point can be on the lib symbol or anywhere inside its map or vector. If point names no dependency, the command prompts as =remoto-browse= does.
+
+Only GitHub and Codeberg resolve: a dependency on another forge gives an error that names its URL. Text search and LSP do not work on a remote tree; remoto keeps Eglot out of its buffers.
+
+A remoto directory opens in plain Dired, not in dirvish. =file-remote-p= is true for a remoto path, so =dirvish-dired-noselect-a= sends it to =dirvish-tramp-noselect=, and =tramp-dissect-file-name= rejects it with "Not a Tramp file name". The advice below calls =dired-noselect= directly for a path that remoto handles.
+
+| Key       | Command             |
+|-----------+---------------------|
+| =SPC g r= | =remoto-browse=     |
+| =SPC g d= | =dep-source-browse= |
+| =, g d=   | =dep-source-browse=, in Clojure and Nix buffers |
+
+#+begin_src emacs-lisp
+  (use-package remoto
+    :ensure (:host github :repo "agzam/remoto.el")
+    :commands (remoto-browse remoto-project-find-file)
+    :config
+    (defun my/remoto-skip-dirvish-a (fn dired-fn dir-or-list &optional flags re)
+      (let ((dir (if (consp dir-or-list) (car dir-or-list) dir-or-list)))
+        (if (eq (find-file-name-handler dir 'file-remote-p)
+                'remoto-file-name-handler)
+            (funcall dired-fn dir-or-list flags)
+          (funcall fn dired-fn dir-or-list flags re))))
+    (advice-add 'dirvish-dired-noselect-a :around #'my/remoto-skip-dirvish-a))
+
+  (use-package dep-source
+    :ensure nil
+    :load-path "~/dotfiles/editors/emacs/minimal/lisp"
+    :commands dep-source-browse)
+
+  (my/leader
+    "g r" '("browse remote repo" . remoto-browse)
+    "g d" '("browse dependency source" . dep-source-browse))
+
+  (defun my/bind-dep-source (keymap)
+    "Bind `dep-source-browse' under the local leader in KEYMAP."
+    (my/local-leader
+      :keymaps keymap
+      "g"   (cons "goto" (make-sparse-keymap))
+      "g d" '("dependency source" . dep-source-browse)))
+
+  (with-eval-after-load 'clojure-mode
+    (my/bind-dep-source 'clojure-mode-map))
+
+  (with-eval-after-load 'nix-ts-mode
+    (my/bind-dep-source 'nix-ts-mode-map))
 #+end_src
 
 
