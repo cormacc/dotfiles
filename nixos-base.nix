@@ -64,6 +64,10 @@ in
 
   # Select internationalisation properties.
   i18n.defaultLocale = "en_IE.UTF-8";
+  # All locales (about 200 MB more) give the plain glibcLocales package, which
+  # the binary cache has. A short list builds its own glibc-locales, which
+  # compiles glibc after every glibc update.
+  i18n.supportedLocales = [ "all" ];
 
   i18n.extraLocaleSettings = {
     LC_ADDRESS = "en_IE.UTF-8";
