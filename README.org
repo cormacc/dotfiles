@@ -217,11 +217,9 @@ Then bump the dotfiles submodule pointer (see *Update workflow*).
 [[file:./agents/pi/settings.json]] (inside the dotagents submodule) is a
 single source of truth for two very different concerns: durable
 settings (the =packages= list, =defaultProvider= and =defaultModel=) and
-volatile runtime state (=lastChangelogVersion=, rewritten on every pi
-upgrade, =extensionChangelogVersions=, rewritten on every extension
-package update, =deviceId=, a per-installation ID, and
-=radiusIntroShown=, set after the one-time startup animation). Without intervention
-the volatile fields show up as repo churn, and =deviceId= would be
+volatile runtime state, whose keys and causes are listed in
+[[file:./agents/install-git-filter.sh]]. Without intervention the volatile
+fields show up as repo churn, and the per-installation device ID would be
 shared by every clone. The default model is tracked on purpose: since
 pi 0.84.3 a =/model= choice is session-only, and only =Ctrl+S= in the
 selector saves it.
