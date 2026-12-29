@@ -264,7 +264,6 @@ CLOSED: [2026-12-11 Fri 11:44]
 :END:
 #+IMPORT: [[plan:2026-12-06-install-nixos-on-the-dgx-spark.org]]
 Replace stock DGX OS on the NVIDIA DGX Spark (GB10, aarch64) with NixOS built on graham33/nixos-dgx-spark, managed like strix, serving local models over an OpenAI-compatible LAN API for the agent harnesses. No Open WebUI here: strix keeps the only instance. Detail in the linked change-record.
-
 ** DONE Use the Spark as an aarch64-linux remote builder
 CLOSED: [2026-12-12 Sat 00:30]
 :PROPERTIES:
@@ -281,7 +280,6 @@ CLOSED: [2026-12-12 Sat 00:30]
 :END:
 #+IMPORT: [[plan:2026-12-11-spark-remote-builder.org]]
 Out of scope of [[plan:2026-12-06-install-nixos-on-the-dgx-spark.org]]. strix builds aarch64-linux derivations for the Spark only through =--build-on remote=. A Nix remote-builder entry for the Spark would let strix and the other hosts send aarch64 builds to it. Consider the unified memory that a resident model holds (see that record's * Gotchas).
-
 ** DONE Replace the sway and Hyprland desktop stack with Noctalia; add niri :wayland:noctalia:
 CLOSED: [2026-12-09 Wed 10:43]
 :PROPERTIES:
@@ -331,7 +329,6 @@ We want to own our search.
 SearXNG seems to be the way forward.
 Or Vane, which wraps it: https://github.com/ItzCrazyKns/Vane
 Delivered by the archived task [[archive:c354bc27-af23-494c-a1ce-7abfa832d7cf][Explore and adopt web search tooling]]: hosts/strix/nixos-configuration.nix enables SearXNG and Vane.
-
 ** DONE Fix the t580 NixOS evaluation (attribute 'inputs' missing)
 CLOSED: [2026-12-15 Tue 13:24]
 :PROPERTIES:
@@ -346,3 +343,34 @@ CLOSED: [2026-12-15 Tue 13:24]
 :END:
 nixosConfigurations.t580 fails to evaluate at 61043e2 and on the noctalia branch: nixos-workstation.nix (nixpkgs.overlays, specialArgs.inputs.microchip.overlays.default) reports error: attribute 'inputs' missing. strix and xps15 evaluate. Found while checking the drvPath anti-criterion of the Noctalia change (design/log/2026-12-08-adopt-noctalia-shell.org).
 Fixed in d50add7: the t580 entry in flake.nix passes inputs in specialArgs.
+** DONE Compare Hyperflare with Hibana for Qwen4-35B-A3B on the DGX Spark :spark:inference:
+CLOSED: [2026-12-20 Sun 14:28]
+:PROPERTIES:
+:CUSTOM_ID: d09fb43f-32eb-4516-be23-7cb7ebde1bf3
+:CREATED: [2026-12-18 Fri 11:37]
+:STARTED: [2026-12-18 Fri 15:15]
+:ARCHIVED: [2026-12-20 Sun 14:28]
+:ARCHIVE_OLPATH: Improvements
+:END:
+:LOGBOOK:
+- Created [2026-12-18 Fri 11:37]
+- State "STARTED" from "TODO" [2026-12-18 Fri 15:15]
+- State "DONE" from "STARTED" [2026-12-20 Sun 14:28]
+:END:
+#+IMPORT: [[plan:2026-12-18-hyperflare-vs-hibana-qwen4-spark.org]]
+Serve Qwen4-35B-A3B (NVFP4) with Hyperflare (NVIDIA/hyperflare-inference, recipe qwen4_35b in local-inference-lab/hyperflare-recipes) on one Spark and compare it with services.qwen4 fast mode (Hibana, 3-bit experts): decode tok/s, TTFT, quality gate, memory and context. Hyperflare 4-bit weights may give better quality and more KV space; speed is unknown.
+
+** DONE Evaluate the sojufx SGLang Qwen4 recipe against Hibana on the DGX Spark :spark:inference:
+CLOSED: [2026-12-20 Sun 17:42]
+:PROPERTIES:
+:CUSTOM_ID: d929e97a-2b5b-47c8-afb4-4ee5b4c234bb
+:CREATED: [2026-12-20 Sun 14:33]
+:ARCHIVED: [2026-12-20 Sun 17:42]
+:ARCHIVE_OLPATH: Improvements
+:END:
+:LOGBOOK:
+- Created [2026-12-20 Sun 14:33]
+- State "DONE" from "TODO" [2026-12-20 Sun 17:42]
+:END:
+#+IMPORT: [[plan:2026-12-20-sojufx-sglang-vs-hibana-qwen4-spark.org]]
+Recipe: github.com/sojufx/Qwen4-35B-A3B-NVFP4-DGX-Spark-Recipe, profile `fastest` (a pinned SGLang day-0 image with patched files mounted, RadixArk NVFP4 weights converted to MXFP8 for the dense layers, RadixArk DFlash2 drafter, prefix caching). Reported on one Spark with sparkDash (temperature 0, prefix cache on, warmed up): code 259 tok/s, prose 120 tok/s, 685 tok/s total at 4 requests; TTFT 1.88 s at 8K and 7.27 s at 32K. Hibana in our bench: code 208, prose 131, agent turns 148. Do not use the `lean` profile (a merged fine-tune) unless the official-weights result is good. Method as in design/log/2026-12-18-hyperflare-vs-hibana-qwen4-spark.org: a transient unit that conflicts with the spark-model units, the frozen Qwen4 bench and quality gate in ABAB rounds, plus TTFT at 8K and 32K prompts against both servers, and an agent-session check of the prefix cache. Runs in Podman, as Hibana does. Replaces a planned evaluation of Blackwellboy/qwen4-be-spark (uncensored weights; the Basalt route is better tested with bonellisystems, if at all).

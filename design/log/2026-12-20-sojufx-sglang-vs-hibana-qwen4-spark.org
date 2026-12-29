@@ -1,6 +1,6 @@
 #+TITLE: Evaluate the sojufx SGLang Qwen4 recipe against Hibana on the DGX Spark
 #+DATE: 2026-12-20 Sun
-#+PARENT: [[task:d929e97a-2b5b-47c8-afb4-4ee5b4c234bb][Evaluate the sojufx SGLang Qwen4 recipe against Hibana on the DGX Spark]]
+#+PARENT: [[archive:d929e97a-2b5b-47c8-afb4-4ee5b4c234bb][Evaluate the sojufx SGLang Qwen4 recipe against Hibana on the DGX Spark]]
 #+SETUPFILE: ../../TASKS.setup.org
 #+STATUS: Done
 #+SESSION: pi:01a27ebc-4ede-7135-84a3-227165f03e7b xps15 [2026-12-16 Wed 12:03]

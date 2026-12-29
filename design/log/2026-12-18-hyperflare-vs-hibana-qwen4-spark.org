@@ -1,6 +1,6 @@
 #+TITLE: Compare Hyperflare with Hibana for Qwen4-35B-A3B on the DGX Spark
 #+DATE: 2026-12-18 Fri
-#+PARENT: [[task:d09fb43f-32eb-4516-be23-7cb7ebde1bf3][Compare Hyperflare with Hibana for Qwen4-35B-A3B on the DGX Spark]]
+#+PARENT: [[archive:d09fb43f-32eb-4516-be23-7cb7ebde1bf3][Compare Hyperflare with Hibana for Qwen4-35B-A3B on the DGX Spark]]
 #+SETUPFILE: ../../TASKS.setup.org
 #+STATUS: Done
 #+SESSION: pi:01a27ebc-4ede-7135-84a3-227165f03e7b xps15 [2026-12-16 Wed 12:03]
