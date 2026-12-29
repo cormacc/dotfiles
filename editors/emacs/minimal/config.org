@@ -61,6 +61,7 @@ A literate, Evil-based Emacs configuration, small enough to read end to end.
     - [[#org-tables][Tables]]
     - [[#diagrams-and-html-export][Diagrams and HTML export]]
   - [[#markdown][Markdown]]
+    - [[#edit-as-org][Edit as Org]]
     - [[#export][Export]]
     - [[#live-preview-in-eww][Live preview in EWW]]
 - [[#language-support][Language support]]
@@ -1432,6 +1433,7 @@ Built-in org (9.8.x), never installed via Elpaca, so the tangle in =init.el= can
     "s"   (cons "subtree" (make-sparse-keymap))
     "s d" '("demote" . org-demote-subtree)
     "'"   '("edit block" . org-edit-special)
+    "m"   '("edit as markdown" . as-org)
     "x"   '("toggle checkbox" . org-toggle-checkbox)))
 
 (use-package toc-org
@@ -1566,6 +1568,7 @@ Emacs 31.1 ships =markdown-ts-mode= as experimental and opt-in: no autoload cook
     "i t" '("table" . markdown-ts-table-insert-table)
     "i T" '("table of contents" . markdown-ts-toc-insert-template)
     ;; table of contents
+    "o"   '("edit as org" . as-org)
     "I"   (cons "Index/TOC" (make-sparse-keymap))
     "I i" '("insert" . markdown-ts-toc-insert-template)
     "I c" '("clear" . markdown-ts-toc-clear)
@@ -1592,6 +1595,27 @@ Emacs 31.1 ships =markdown-ts-mode= as experimental and opt-in: no autoload cook
     "t C" '("delete column" . markdown-ts-table-delete-column)
     "t d" '("convert region" . markdown-ts-table-convert-region)
     "t t" '("transpose" . markdown-ts-table-transpose-table)))
+#+end_src
+
+*** Edit as Org
+[[https://github.com/agzam/as-org.el][as-org]] opens a Markdown buffer as an Org mirror, or an Org buffer as a Markdown mirror, with point on the same text; with an active region it converts only the region. =C-c C-c= (=as-org-commit=) writes back only the regions that changed, so the rest of the source keeps its exact formatting; =C-c C-k= (=as-org-cancel=) drops the mirror. The local leader =o= in Markdown and =m= in Org run it. The author advises care with large, important documents. Its Markdown parser uses the same =markdown= and =markdown-inline= grammars as =markdown-ts-mode=.
+
+=as-org-yank-mode= converts a kill on yank when it moves between a Markdown buffer and an Org buffer; other kills and yanks are unchanged.
+
+as-org detects =markdown-ts-mode= as Markdown, but opens a Markdown mirror in =markdown-mode= (here a dependency of another package) or, without it, =text-mode=. The advice gives the mirror =markdown-ts-mode=, the mode that =.md= files use here.
+
+#+begin_src emacs-lisp
+(use-package as-org
+  ;; An explicit recipe: Elpaca's cached MELPA menu can predate the package.
+  :ensure (:host github :repo "agzam/as-org.el")
+  :defer t
+  :init
+  (as-org-yank-mode 1)
+  :config
+  (defun my/as-org-markdown-ts-mirror (fn format)
+    "Call FN with FORMAT, giving a Markdown mirror `markdown-ts-mode'."
+    (if (eq format 'markdown) 'markdown-ts-mode (funcall fn format)))
+  (advice-add 'as-org--major-mode-for-format :around #'my/as-org-markdown-ts-mirror))
 #+end_src
 
 *** Export
