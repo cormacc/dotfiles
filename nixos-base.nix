@@ -10,6 +10,8 @@ let
   };
 in
 {
+  imports = [ ./nixos-moosefs-client.nix ];
+
   nix.settings = {
     experimental-features = [ "nix-command" "flakes" ];
     trusted-users = ["root" "@wheel" "cormacc"];
@@ -82,18 +84,6 @@ in
   };
 
   services.fwupd.enable = true;
-
-  # Mount the moosefs cluster
-  services.moosefs.client.enable = true;
-  fileSystems."/mnt/mfs" = {
-    device = "mfsmaster:/";
-    fsType = "moosefs";
-    options = [ # If you don't have this options attribute, it'll default to "defaults"
-      # boot options for fstab. Search up fstab mount options you can use
-      "nofail" # Prevent system from failing if this drive doesn't mount
-      "_netdev"
-    ];
-  };
 
   # Keyboard and mouse
   console.keyMap = "ie";
