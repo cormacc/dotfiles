@@ -1,6 +1,6 @@
 #+TITLE: Evaluate Muse Glimmer 1.5 30B on the DGX Spark for quality against Qwen4
 #+DATE: 2026-12-20 Sun
-#+PARENT: [[task:b30a9984-0f78-4f07-80b4-8ad1be212eac][Evaluate Muse Glimmer 1.5 30B on the DGX Spark for quality against Qwen4]]
+#+PARENT: [[archive:b30a9984-0f78-4f07-80b4-8ad1be212eac][Evaluate Muse Glimmer 1.5 30B on the DGX Spark for quality against Qwen4]]
 #+SETUPFILE: ../../TASKS.setup.org
 #+SESSION: pi:01a294d6-91f3-7135-84a3-2273df916286 xps15 [2026-12-20 Sun 19:03]
 #+NO_SPEC: true
@@ -9,14 +9,14 @@
 Find whether Muse Glimmer 1.5 30B gives better results than Qwen4-35B-A3B (Hibana) on our agent and coding tasks, measure its speed, and add it to spark-model if it is worth keeping.
 
 * Summary
-*Level:* prototype · *Tests:* the pi `spark` extension test covers the new name; the NixOS unit is evaluated, not yet deployed · *Docs:* this record, README.org, the `spark` extension README
+*Level:* deployed on spark (29 Dec) · *Tests:* the pi `spark` extension test covers the new name; patch 0002 adds a TensorFold unit test · *Docs:* this record, README.org, the `spark` extension README
 
 Measured on 20 Dec 2026 with the recipe tonyd2wild/Muse-Glimmer-1.5-30B-NVFP4-DGX-Spark at `8716dad` (default "Opt5a" settings). Quality: Glimmer passed 11 of 12 pi agent runs against 8 of 12 for Qwen4; Qwen4 failed the Clojure task in all three runs because it reasoned until the 32,768-token output limit and wrote no code. On the frozen quality gate Glimmer passed every chain, math, code, tool and needle task, with 8/10 on the 300-item list and no loops, the same as or better than Hibana. Speed: Glimmer decodes 110-111 tok/s on agent turns against 147-149 for Hibana, but only 45-48 tok/s on code and prose at temperature 0 against 131-208. Cold prompt reading is about 2 times slower (9.6 s against 5.3 s for the same 32K-token text). Glimmer is added to spark-model as the fifth model, `glimmer`, for agent work where quality matters more than speed; qwen4 stays the default. The declared unit runs TensorFold from MiaAI-Lab/Muse-Glimmer-1.5-DGX-Spark plus our tool-name patch, which passed 12/12 agent runs and reads prompts 2 times faster than the vLLM recipe (`** TensorFold engine (MiaAI-Lab recipe)`); unpatched TensorFold 1.4.10 was much slower.
 
 ** Scope
 *** In scope
-- The recipe's default vLLM configuration, as a transient unit for the trial and as a declared unit in hosts/spark/models.nix.
-- Four agent tasks in pi with hidden checks, three runs for each model; the frozen Qwen4 bench, prompt-reading test and quality gate.
+- Three engines on the same NVFP4 checkpoints: tonyd2wild's vLLM recipe, MiaAI-Lab's TensorFold recipe (with and without patch 0002) and unpatched TensorFold 1.4.10; the declared unit in hosts/spark/models.nix.
+- Four agent tasks in pi with hidden checks, three runs for each configuration; the frozen Qwen4 bench, prompt-reading test and quality gate.
 *** Out of scope
 - The recipe's optional settings (INT4 KV, FLASHINFER prefill) and its SGLang path.
 - Concurrency above one request, and contexts above 128K text.
@@ -44,20 +44,21 @@ Measured on 20 Dec 2026 with the recipe tonyd2wild/Muse-Glimmer-1.5-30B-NVFP4-DG
 
 ** Gotchas
 - Qwen4 on Hibana spent its whole 32,768-token output budget reasoning on the semver task in all three runs (53-56 K characters of thinking, no tool call). A larger `maxTokens` could change that result; it was not tested.
-- vLLM does not report cached prompt tokens in `usage` (pi shows `cacheRead` 0), but it reuses the prefix: turn 2 of a 20.8K-token agent prompt took 0.29 s against 9.7 s cold.
 - The Glimmer tokenizer makes about 35 % fewer tokens than Qwen4's for the bench's log text (20.8K against 32.1K), so compare prompt reading by text, not by token count.
-- The deploy of 29 Dec also needed two host-wide changes. sway 1.12 failed to build on the dgx-spark nixpkgs pin (`d67c86a`) with libinput 1.32 (`LIBINPUT_CONFIG_SCROLL_CIRCULAR` under `-Werror`); `hosts/spark/nixos-configuration.nix` adds sway's upstream patch (nixpkgs `634ef3af2`) until the pin has it. And `nixos-base.nix` sets `i18n.supportedLocales = [ "all" ]`: the short list built its own `glibc-locales`, which compiles glibc, and that build beside ds41f left about 4 GiB free and made spark unreachable over SSH until it was stopped.
-- The recipe's start.sh uses Docker; the trial and the declared unit use rootful Podman with the CDI device `nvidia.com/gpu=all`.
+- A system build on spark beside a running model can exhaust memory and make spark unreachable over SSH (29 Dec: a `glibc-locales` build beside ds41f left about 4 GiB free). Stop the model before a build that compiles; `nixos-base.nix` now uses the cached all-locales package (comment at `i18n.supportedLocales`).
+
+** Follow-ups
+- [[task:119f8147-3672-488a-877e-f6c665d9bad3][Upstream the TensorFold tool-name fix]]: unpatched 1.4.10 was measured and rejected.
+- [[task:cc6c99e8-db18-4fde-8db0-e175dd906599][Update the dgx-spark input]]: after graham33/nixos-dgx-spark#209 merges, and drop the sway overlay in `hosts/spark/nixos-configuration.nix`.
 
 * Plan
 Retrospective record; the method follows [[file:2026-12-18-hyperflare-vs-hibana-qwen4-spark.org]].
 
 * Implementation
-- hosts/spark/models.nix: `units.glimmer = "podman-muse-glimmer"`; the container `muse-glimmer` runs `tensorfold-native serve` with the MiaAI start.sh defaults (image `localhost/glimmer-tensorfold:<context hash>`, `pull = "never"`), and requires `glimmer-tensorfold-image.service`. Patch 0002 is in `hosts/spark/glimmer/`. The first declaration (20 Dec) used the vLLM recipe: image `vllm/vllm-openai@sha256:2abda28d…` with tonyd2wild's four overlays, never committed; its flags are those of the trial's `~/projects/muse-glimmer-trial/serve.sh` on spark. Its compile cache `/var/cache/muse-glimmer` on spark is no longer used.
-- dotagents `pi/models.json`: model `muse-glimmer-1.5-30b` in the `spark` provider (1,048,576-token context, text and image, `thinkingLevelMap` as in `** Decisions`). `pi/extensions/spark/index.ts`: `glimmer` in the name map.
-- Trial files on spark (not tracked): `~/projects/muse-glimmer` (the recipe at `8716dad`), `~/models/muse-glimmer-1.5` (checkpoints `10be8b0a` and `29586efd`, checked with the recipe's `verify_download.sh`), `~/projects/muse-glimmer-trial` (`serve.sh` and `trial-start.sh`, transient unit `spark-glimmer-trial`), `~/projects/hyperflare/glimmer-all.sh` and `bench-q4/gate_glimmer.py`. Results are in `~/projects/hyperflare/results/{glimmer-a1,glimmer-a2,gate-glimmer,glimmer-prefill.json}`, with copies in dotfiles `.tmp/glimmer-trial/`.
-- Agent harness (dotfiles `.tmp/glimmer-trial/`, not tracked): `run-agent.clj` runs `pi --mode json` with only the built-in tools (no extensions, skills or context files) on a fresh copy of each task, then runs the task's hidden check. Thinking level `high` for both models.
-- After the trial `spark-model switch ds41f` restored the model that ran before.
+- hosts/spark/models.nix: `units.glimmer = "podman-muse-glimmer"`; the container `muse-glimmer` runs `tensorfold-native serve` with the MiaAI start.sh defaults (image `localhost/glimmer-tensorfold:<context hash>`, `pull = "never"`) and requires `glimmer-tensorfold-image.service`. Patch 0002 is in `hosts/spark/glimmer/`.
+- dotagents `pi/models.json`: model `muse-glimmer-1.5-30b` in the `spark` provider (1,048,576-token context, text and image, `thinkingLevelMap` as in `** Decisions`); `pi/extensions/spark/index.ts`: `glimmer` in the name map.
+- On spark, not tracked: checkpoints in `~/models/muse-glimmer-1.5` (`10be8b0a`, `29586efd`); trial scripts in `~/projects/muse-glimmer-trial/`; bench results in `~/projects/hyperflare/results/` (`glimmer-*`, `gate-glimmer*`); the unused vLLM compile cache `/var/cache/muse-glimmer`.
+- Agent harness (dotfiles `.tmp/glimmer-trial/run-agent.clj`, not tracked): `pi --mode json` with only the built-in tools on a fresh copy of each task, then the task's hidden check.
 
 * Validation
 Agent tasks in pi, three runs for each model (pass count; median wall time; median output tokens; median turns):
