@@ -104,30 +104,10 @@ in {
   # (and `emacsclient --alternate-editor=`) picks it up through the normal XDG
   # startup search, with no alias and no --init-dir.
   #
-  # Same out-of-store pattern as Corgi: the three sources are editable in place
+  # Out-of-store links to single files: the three sources are editable in place
   # and the containing directory stays writable, so elpaca clones, the tangled
   # config.el, and eln caches live in ~/.config/emacs, not in the repo.
   xdg.configFile."emacs/early-init.el".source = emacsDotfile "minimal/early-init.el";
   xdg.configFile."emacs/init.el".source = emacsDotfile "minimal/init.el";
   xdg.configFile."emacs/config.org".source = emacsDotfile "minimal/config.org";
-
-
-  # Alternate distributions (Spacemacs is in spacemacs.nix)
-
-  # ... Corgi emacs... a clojure-focused minimal config with spacemacs-like keybindings
-  # See https://github.com/corgi-emacs/corgi
-
-  # Keep the config files editable in place, but leave the containing directory
-  # writable so Emacs runtime state does not end up in the dotfiles repository.
-  xdg.configFile."emacs-corgi/bootstrap.el".source = emacsDotfile "corgi/bootstrap.el";
-  xdg.configFile."emacs-corgi/early-init.el".source = emacsDotfile "corgi/early-init.el";
-  xdg.configFile."emacs-corgi/init.el".source = emacsDotfile "corgi/init.el";
-  xdg.configFile."emacs-corgi/user-keys.el".source = emacsDotfile "corgi/user-keys.el";
-  xdg.configFile."emacs-corgi/user-signals.el".source = emacsDotfile "corgi/user-signals.el";
-
-
-  # Bare `emacs` loads the default / literate config
-  home.shellAliases = {
-    cemacs = "emacs --init-dir ~/.config/emacs-corgi";
-  };
 }

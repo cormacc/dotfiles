@@ -109,7 +109,7 @@ home-core.nix  ->  shell/shell.nix
 home-core-linux.nix
       ^
 home.nix (Linux workstation, adds:)
-      |-- editors/editors.nix    (emacs configs: minimal, corgi)
+      |-- editors/editors.nix    (emacs config: minimal)
       |-- dev/dev.nix            (dev tooling, clojure)
       |-- dev/dev-linux.nix
       |-- desktop/{web,spelling}.nix
@@ -147,7 +147,7 @@ See [[#set-git-name-and-e-mail][Set Git name and e-mail]] for the actual =export
 |------+---------|
 | =hosts/= | Per-host =hardware-configuration.nix= and NixOS overrides |
 | =shell/= | Shell config (fish, zsh, bash), direnv, babashka scripts |
-| =editors/= | Editor configs (emacs: minimal / corgi / spacemacs) |
+| =editors/= | Editor configs (emacs: minimal / spacemacs) |
 | =dev/= | Development tooling (clojure, linux-specific dev) |
 | =desktop/= | Desktop app modules (web, spelling, office, LLM desktop apps, audio, entertainment) |
 | =wayland/= | Wayland compositor configs (sway, hyprland, niri), kanshi output profiles, Noctalia shell settings, foot |
@@ -464,11 +464,10 @@ Defined in [[./home-core.nix]] and, for =hms= / =hmb= (Linux only), [[./home-cor
 | =drs= | =sudo -E darwin-rebuild switch --flake '/Users/cormacc/dotfiles#Cormacs-MacBook-Air' --impure= |
 
 *** Emacs aliases
-Defined in [[./editors/emacs/emacs.nix]], and in [[./editors/emacs/spacemacs.nix]] for Spacemacs (=full= profile only). The literate minimal config is the default: bare =emacs= finds it at =~/.config/emacs= through the normal XDG startup search, with no alias and no =--init-dir=. Every other config is launched with its own =--init-dir=, so they coexist without touching each other's state:
+Defined in [[./editors/emacs/emacs.nix]], and in [[./editors/emacs/spacemacs.nix]] for Spacemacs (=full= profile only). The literate minimal config is the default: bare =emacs= finds it at =~/.config/emacs= through the normal XDG startup search, with no alias and no =--init-dir=. Spacemacs is launched with its own =--init-dir=, so the two coexist without touching each other's state:
 | Command | Config | Init directory | Emacs |
 |---------+--------+----------------+-------|
 | =emacs= | minimal (literate, evil + elpaca) -- the default | =~/.config/emacs= | nixpkgs (31.x) |
-| =cemacs= | corgi | =~/.config/emacs-corgi= | nixpkgs (31.x) |
 | =spacemacs= | spacemacs | =~/.config/emacs-spacemacs= | pinned 30.2 |
 
 PATH =emacs= tracks the main =nixpkgs= input. Only Spacemacs is pinned: it does not run on Emacs 31.1, so the =spacemacs= alias launches a 30.2 build supplied by the rev-pinned =nixpkgs-spacemacs= flake input (=ac6b216=, nixpkgs @ 2026-08-25). That input is consumed only by [[./editors/emacs/spacemacs.nix]]; a rev-pinned URL is immutable, so =nix flake update= cannot move it. The minimal config's sources live in [[./editors/emacs/minimal/]] and are symlinked out of store to =~/.config/emacs/=, so edits take effect on the next =emacs= launch with no Home Manager switch.
