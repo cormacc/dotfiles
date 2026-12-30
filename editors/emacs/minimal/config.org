@@ -21,6 +21,7 @@ A literate, Evil-based Emacs configuration, small enough to read end to end.
   - [[#core-keybindings---leaders-and-prefixes][Core keybindings - leaders and prefixes]]
   - [[#session][Session]]
   - [[#editing-text][Editing text]]
+  - [[#undo-history][Undo history]]
   - [[#soft-wrapping][Soft wrapping]]
   - [[#expand-region][Expand region]]
   - [[#simultaneous-editing-iedit][Simultaneous editing (iedit)]]
@@ -46,6 +47,7 @@ A literate, Evil-based Emacs configuration, small enough to read end to end.
   - [[#corfu][corfu]]
   - [[#embark-and-wgrep][embark and wgrep]]
 - [[#version-control][Version control]]
+  - [[#changes-and-file-history][Changes and file history]]
   - [[#remote-repositories-remoto][Remote repositories (remoto)]]
 - [[#tools][Tools]]
   - [[#tree-sitter][Tree-sitter]]
@@ -69,8 +71,15 @@ A literate, Evil-based Emacs configuration, small enough to read end to end.
   - [[#c-and-c][C and C++]]
     - [[#ceedling][Ceedling]]
   - [[#clojure][Clojure]]
+    - [[#evaluation-in-normal-state][Evaluation in normal state]]
+    - [[#source-test-and-scene][Source, test and scene]]
+    - [[#babashka-tasks][Babashka tasks]]
+    - [[#nexus-signatures][Nexus signatures]]
+    - [[#dev-namespace-forms][Dev-namespace forms]]
+    - [[#libraries-and-hiccup][Libraries and Hiccup]]
   - [[#nix][Nix]]
 - [[#terminal-and-repl-states][Terminal and REPL states]]
+- [[#references][References]]
 
 * Header
 
@@ -83,7 +92,9 @@ Tangling concatenates blocks in order, so this must stay the first source block:
 * Startup
 ** Defaults
 
-Transcribed from =sensible-defaults=. TODO: review magnars' defaults for more.
+Transcribed from =sensible-defaults=, with additions.
+
+Deleted files go to the trash: the macOS build has a native function for it, and other systems use the freedesktop.org trash, so no platform check is needed.
 
 #+begin_src emacs-lisp
 (setq-default indent-tabs-mode nil ; Never insert tabs
@@ -103,7 +114,17 @@ Transcribed from =sensible-defaults=. TODO: review magnars' defaults for more.
       require-final-newline t
       sentence-end-double-space nil
       ;; TAB always re-indents; see Keybindings > Indentation.
-      tab-always-indent t)
+      tab-always-indent t
+      delete-by-moving-to-trash t
+      eval-expression-print-level 100
+      ;; Copy and move default to the directory in the other window.
+      dired-dwim-target t
+      ;; A separate control frame is awkward in a tiling compositor.
+      ediff-window-setup-function #'ediff-setup-windows-plain
+      ediff-split-window-function #'split-window-horizontally
+      undo-limit 400000
+      undo-strong-limit 3000000
+      undo-outer-limit 48000000)
 
 ;; UTF-8 please
 (setq locale-coding-system 'utf-8) ; pretty
@@ -116,6 +137,7 @@ Transcribed from =sensible-defaults=. TODO: review magnars' defaults for more.
 (defalias 'yes-or-no-p 'y-or-n-p)
 
 (column-number-mode 1)
+(global-hl-line-mode 1)
 (global-so-long-mode 1)
 (delete-selection-mode 1)
 (minibuffer-depth-indicate-mode 1)
@@ -188,12 +210,11 @@ Start the Emacs server in every interactive session, so =emacsclient= (shell =$E
 
 Embedded from [[https://github.com/magnars/emacsd-reboot/blob/main/settings/fast-startup.el][magnars/emacsd-reboot]].
 
+=early-init.el= owns the garbage collection threshold, so this block does not set it.
+
 One local change: the idle-timer reset *merges* the saved handlers back in rather than overwriting. Session restore runs on =elpaca-after-init-hook=, inside the 5 s window, and can load packages that register a handler (=jarchive= via a restored Clojure buffer, see [[#eglot][eglot]]); a plain ~setq~ would silently drop those.
 
 #+begin_src emacs-lisp
-
-;; Set garbage collection threshold high for startup
-(setq gc-cons-threshold (* 1024 1024 100))
 
 ;; Set file-name-handler-alist
 (setq file-name-handler-alist-original file-name-handler-alist)
@@ -208,11 +229,10 @@ One local change: the idle-timer reset *merges* the saved handlers back in rathe
                               (time-subtract after-init-time before-init-time)))
                      gcs-done)))
 
-;; Reset to a lower value once startup has completed
+;; Restore the handlers once startup has completed
 (run-with-idle-timer
    5 nil
    (lambda ()
-     (setq gc-cons-threshold (* 1024 1024 20))
      (setq file-name-handler-alist
            (delete-dups (append file-name-handler-alist
                                 file-name-handler-alist-original)))
@@ -399,6 +419,25 @@ The next launch starts fresh; use \\[restart-emacs] to come back to this one."
 #+begin_src emacs-lisp
 (my/leader
   "; ;" '("comment dwim" . comment-dwim))
+#+end_src
+
+** Undo history
+:PROPERTIES:
+:CUSTOM_ID: undo-history
+:END:
+
+=SPC t u= opens [[https://github.com/casouri/vundo][vundo]], which draws the undo history as a tree. =h= and =l= move along a branch and =j= and =k= change branch, while the buffer follows. =RET= keeps the state and =q= returns to the original one. It only reads the native undo list, so =u= and =C-r= ([[#evil][Evil]]) are unchanged.
+
+#+begin_src emacs-lisp
+  (use-package vundo
+    :ensure t
+    :commands vundo
+    :config
+    (setq vundo-glyph-alist vundo-unicode-symbols
+          vundo-compact-display t))
+
+  (my/leader
+    "t u" '("undo tree" . vundo))
 #+end_src
 
 ** Soft wrapping
@@ -827,6 +866,7 @@ All built-in; =SPC f r= is added by consult in [[#completion][Completion]]. =SPC
   "f F" '("find file other frame" . find-file-other-frame)
   "f s" '("save" . save-buffer)
   "f S" '("save all" . save-some-buffers)
+  "f R" '("rename file" . rename-visited-file)
   "f e e" '("config.org" . my/find-literate-config)
   "f e n" '("emacs.nix" . my/find-emacs-nix))
 #+end_src
@@ -1215,6 +1255,66 @@ TAB is indentation only ([[#indentation][Indentation]]), so completion comes fro
 ;; We use git. Don't try all the other VC systems in existence first.
 (setq vc-handled-backends '(Git))
 
+#+end_src
+
+** Changes and file history
+:PROPERTIES:
+:CUSTOM_ID: changes-and-file-history
+:END:
+
+[[https://github.com/dgutov/diff-hl][diff-hl]] marks uncommitted lines at the window edge: in the fringe, or in the margin in a terminal frame. It is off in remote buffers, where each update would be a network request.
+
+[[https://codeberg.org/pidu/git-timemachine][git-timemachine]] shows older revisions of the current file. =C-k= is the previous revision, =C-j= the next one, and =q= quits.
+
+=SPC g l= copies a web link to the current line or selection. [[https://github.com/sshaw/git-link][git-link]] makes it for a file in a local clone, and =remoto-copy-url= for a [[#remote-repositories-remoto][remoto]] buffer, which has no clone. With =C-u=, git-link asks for the Git remote. git-link recognises a GitLab server only by "gitlab" in its name, so the last entry treats any other =git.*= host as GitLab.
+
+| Key       | Command                                    |
+|-----------+--------------------------------------------|
+| =SPC g n= | =diff-hl-next-hunk=                        |
+| =SPC g p= | =diff-hl-previous-hunk=                    |
+| =SPC g v= | =diff-hl-show-hunk=                        |
+| =SPC g x= | =diff-hl-revert-hunk=, after a confirmation |
+| =SPC g t= | =git-timemachine=                          |
+| =SPC g l= | =my/copy-forge-link=                       |
+
+#+begin_src emacs-lisp
+  (use-package diff-hl
+    :ensure t
+    :demand t
+    :init
+    (setq diff-hl-disable-on-remote t)
+    :config
+    (global-diff-hl-mode 1)
+    (add-hook 'magit-post-refresh-hook #'diff-hl-magit-post-refresh))
+
+  (use-package git-timemachine
+    :ensure t
+    :commands git-timemachine)
+
+  (use-package git-link
+    :ensure t
+    :commands git-link
+    :config
+    ;; Appended, so that the known git.* forges match first.
+    (add-to-list 'git-link-remote-alist '("\\`git\\." git-link-gitlab) t))
+
+  (defun my/copy-forge-link ()
+    "Copy the web URL of the current line or region."
+    (interactive)
+    (call-interactively
+     ;; The autoload handler stays registered until remoto takes over.
+     (if (memq (find-file-name-handler default-directory 'file-remote-p)
+               '(remoto-file-name-handler remoto-autoload-file-name-handler))
+         #'remoto-copy-url
+       #'git-link)))
+
+  (my/leader
+    "g n" '("next hunk" . diff-hl-next-hunk)
+    "g p" '("previous hunk" . diff-hl-previous-hunk)
+    "g v" '("show hunk" . diff-hl-show-hunk)
+    "g x" '("revert hunk" . diff-hl-revert-hunk)
+    "g t" '("time machine" . git-timemachine)
+    "g l" '("copy forge link" . my/copy-forge-link))
 #+end_src
 
 ** Remote repositories (remoto)
@@ -1858,13 +1958,17 @@ The =g= prefix is declared in [[#c-and-c][C and C++]]; re-declaring it here woul
 
 ** Clojure
 
+The =g= prefix is declared in [[#remote-repositories-remoto][Remote repositories (remoto)]]. Do not declare it again in the =cider= block, and do not bind the empty key =""= there: each replaces the existing keymap and loses =, g d=.
+
 #+begin_src emacs-lisp
   (use-package clojure-mode
     :ensure t
     :mode (("\\.clj\\'" . clojure-mode)
            ("\\.cljs\\'" . clojurescript-mode)
            ("\\.cljc\\'" . clojurec-mode)
-           ("\\.edn\\'" . clojure-mode)))
+           ("\\.edn\\'" . clojure-mode))
+    :init
+    (setq clojure-toplevel-inside-comment-form t))
 
   (use-package cider
     :ensure t
@@ -1872,21 +1976,42 @@ The =g= prefix is declared in [[#c-and-c][C and C++]]; re-declaring it here woul
     :init
     (setq cider-repl-display-help-banner nil
           cider-save-file-on-load t
-          cider-font-lock-dynamically '(macro core function var))
+          cider-font-lock-dynamically '(macro core function var)
+          cider-repl-pop-to-buffer-on-connect nil
+          cider-reuse-dead-repls 'auto
+          cider-repl-display-output-before-window-boundaries t
+          ;; Do not use the REPL of another project that depends on this one.
+          sesman-use-friendly-sessions nil)
     :config
     (my/local-leader
       :keymaps 'clojure-mode-map
-      ""    (cons "clojure" (make-sparse-keymap))
       "'"   '("jack in" . cider-jack-in)
       "e"   (cons "eval" (make-sparse-keymap))
       "e e" '("last sexp" . cider-eval-last-sexp)
       "e f" '("defun" . cider-eval-defun-at-point)
       "e b" '("buffer" . cider-eval-buffer)
+      "e l" '("last sexp in lets" . my/cider-eval-last-sexp-in-lets)
+      "e p" '("pprint last sexp" . cider-pprint-eval-last-sexp)
+      "e i" '("inspect last sexp" . cider-inspect-last-sexp)
+      "e y" '("copy last result" . cider-kill-last-result)
+      "g t" '("test/implementation" . my/clojure-toggle-test)
+      "g s" '("scene/component" . my/clojure-toggle-scene)
       "s"   (cons "repl" (make-sparse-keymap))
       "s s" '("switch to repl" . cider-switch-to-repl-buffer)
+      "s d" '("run dev form" . my/clojure-run-dev-form)
       "t"   (cons "test" (make-sparse-keymap))
       "t t" '("test at point" . cider-test-run-test)
-      "t n" '("ns tests" . cider-test-run-ns-tests)))
+      "t n" '("ns tests" . cider-test-run-ns-tests)
+      "t A" '("auto-test on load" . cider-auto-test-mode)
+      "c"   (cons "code shape" (make-sparse-keymap))
+      "c f" '("thread first" . clojure-thread-first-all)
+      "c l" '("thread last" . clojure-thread-last-all)
+      "c u" '("unwind" . clojure-unwind-all)
+      "c k" '("keyword/string" . clojure-toggle-keyword-string)
+      "c i" '("cycle if" . clojure-cycle-if)
+      "c p" '("cycle privacy" . clojure-cycle-privacy)
+      "c h" '("HTML to hiccup" . my/html-to-hiccup)
+      "l"   '("find library" . neil-find-clojure-package)))
 
   (use-package lispyville
     :ensure t
@@ -1896,6 +2021,257 @@ The =g= prefix is declared in [[#c-and-c][C and C++]]; re-declaring it here woul
     (lispyville-set-key-theme
      '(operators c-w prettify text-objects atom-motions
        additional additional-insert slurp/barf-lispy commentary)))
+#+end_src
+
+*** Evaluation in normal state
+
+In Evil normal state, point is on the closing parenthesis, not after it. evil-collection corrects this for three CIDER commands only; the advice below does the same for the others that are bound here.
+
+=, e l= evaluates the form before point inside its enclosing =let= bindings. With point inside a binding vector, it includes the later bindings too.
+
+#+begin_src emacs-lisp
+  (defun my/cider-eval-last-sexp-in-lets ()
+    "Evaluate the sexp before point inside its enclosing let bindings."
+    (interactive)
+    (let ((bounds (cider-last-sexp 'bounds))
+          (context (cider--guess-eval-context)))
+      (cider-interactive-eval
+       (format "(let [%s]\n  %s)" context
+               (apply #'buffer-substring-no-properties bounds))
+       nil bounds (cider--nrepl-pr-request-plist))))
+
+  (with-eval-after-load 'evil-collection-cider
+    (dolist (cmd '(cider-pprint-eval-last-sexp
+                   cider-inspect-last-sexp
+                   cider-tap-last-sexp
+                   my/cider-eval-last-sexp-in-lets))
+      (advice-add cmd :around #'evil-collection-cider-last-sexp)))
+#+end_src
+
+*** Source, test and scene
+
+=, g t= switches between a source file and its test, as in the C buffers, and =, g s= between a component and its Portfolio scene. Scenes can be under =portfolio/= or =portfolio/src/=. If no sibling exists, the command offers to create one.
+
+The rules match the path relative to the project root. The built-in =find-sibling-file= matches the absolute path, so a checkout below a directory named =src= can match in the wrong place.
+
+#+begin_src emacs-lisp
+  (defvar my/clojure-test-rules
+    '(("/src/\\(.+\\)\\.clj[cs]?\\'"
+       "/test/\\1_test.clj" "/test/\\1_test.cljc" "/test/\\1_test.cljs")
+      ("/test/\\(.+\\)_test\\.clj[cs]?\\'"
+       "/src/\\1.clj" "/src/\\1.cljc" "/src/\\1.cljs"))
+    "Source and test pairs, in `find-sibling-rules' form.")
+
+  (defvar my/clojure-scene-rules
+    '(("/portfolio/\\(?:src/\\)?\\(.+\\)_scenes\\.clj[cs]\\'"
+       "/src/\\1.cljc" "/src/\\1.cljs")
+      ("/src/\\(.+\\)\\.clj[cs]\\'"
+       "/portfolio/\\1_scenes.cljs" "/portfolio/\\1_scenes.cljc"
+       "/portfolio/src/\\1_scenes.cljs" "/portfolio/src/\\1_scenes.cljc"))
+    "Component and Portfolio scene pairs, in `find-sibling-rules' form.")
+
+  (defun my/clojure--find-sibling (rules)
+    "Visit the sibling of this file under RULES, matched below the project root."
+    (let* ((root (expand-file-name (project-root (project-current t))))
+           (file (concat "/" (file-relative-name buffer-file-name root)))
+           (candidates
+            (seq-mapcat
+             (pcase-lambda (`(,match . ,expansions))
+               (when (string-match match file)
+                 (mapcar (lambda (e)
+                           (concat (directory-file-name root)
+                                   (replace-match e t nil file)))
+                         expansions)))
+             rules))
+           (found (seq-filter #'file-exists-p candidates)))
+      (cond ((cdr found) (find-file (completing-read "Sibling: " found nil t)))
+            (found (find-file (car found)))
+            (candidates (find-file (read-file-name "Create sibling: " nil nil nil
+                                                   (car candidates))))
+            (t (user-error "No sibling rule matches %s" file)))))
+
+  (defun my/clojure-toggle-test ()
+    "Switch between a source file and its test."
+    (interactive)
+    (my/clojure--find-sibling my/clojure-test-rules))
+
+  (defun my/clojure-toggle-scene ()
+    "Switch between a component and its Portfolio scene."
+    (interactive)
+    (my/clojure--find-sibling my/clojure-scene-rules))
+#+end_src
+
+*** Babashka tasks
+
+=SPC p t= runs a task from the nearest =bb.edn= above the file. Each task has its own compilation buffer, so a watch task can continue while another runs.
+
+#+begin_src emacs-lisp
+  (defun my/bb-tasks (root)
+    "Return an alist of (TASK . DOC) for the bb.edn in ROOT."
+    (let ((default-directory root))
+      (with-temp-buffer
+        (unless (eql 0 (process-file "bb" nil t nil "tasks"))
+          (user-error "bb tasks failed: %s" (string-trim (buffer-string))))
+        (goto-char (point-min))
+        (when (re-search-forward "^The following tasks" nil t)
+          (forward-line)
+          (cl-loop while (re-search-forward "^\\([^ \n]+\\)\\(?: +\\(.*\\)\\)?$" nil t)
+                   collect (cons (match-string 1) (or (match-string 2) "")))))))
+
+  (defun my/bb-run-task ()
+    "Choose a Babashka task and run it with `compile' from its bb.edn."
+    (interactive)
+    (let* ((root (or (locate-dominating-file default-directory "bb.edn")
+                     (user-error "No bb.edn above %s" default-directory)))
+           (tasks (or (my/bb-tasks root) (user-error "No tasks in %sbb.edn" root)))
+           (completion-extra-properties
+            (list :annotation-function
+                  (lambda (task) (concat "  " (cdr (assoc task tasks))))))
+           (task (completing-read "bb task: " tasks nil t))
+           (default-directory root)
+           (compilation-buffer-name-function
+            (lambda (_mode) (format "*bb %s: %s*"
+                                    (file-name-nondirectory (directory-file-name root))
+                                    task))))
+      (compile (concat "bb " (shell-quote-argument task)))))
+
+  (my/leader
+    "p t" '("bb task" . my/bb-run-task))
+#+end_src
+
+*** Nexus signatures
+
+With point on the keyword of an action vector, such as =[:actions/delay 10]=, eldoc shows the arguments that its [[https://github.com/cjohansen/nexus][Nexus]] registration takes: =[:actions/delay ms actions]=. The arguments that Nexus supplies are hidden: two for an effect, one for an action or a placeholder. A handler that is not an inline =fn= shows by name.
+
+The lookup is a =rg= search of the project for the keyword as written. Thus =::save= matches any file that registers the same text, and an aliased keyword is not resolved.
+
+#+begin_src emacs-lisp
+  (defun my/nexus--registration (keyword root)
+    "Return (KIND . HANDLER) for the Nexus registration of KEYWORD below ROOT.
+  HANDLER is the argument vector of an inline fn, else the handler's source text."
+    (with-temp-buffer
+      (when (eql 0 (process-file
+                    "rg" nil '(t nil) nil "--multiline" "--no-heading" "--with-filename"
+                    "--line-number" "--max-count=1" "--glob=*.clj*" "-e"
+                    (format "register-(effect|action|placeholder)!\\s+%s[\\s)]"
+                            (regexp-quote keyword))
+                    (expand-file-name root)))
+        (goto-char (point-min))
+        (when (looking-at "\\(.+?\\):\\([0-9]+\\):.*register-\\([a-z]+\\)!")
+          (let ((file (match-string 1))
+                (line (string-to-number (match-string 2)))
+                (kind (match-string 3)))
+            (erase-buffer)
+            (insert-file-contents file)
+            (set-syntax-table clojure-mode-syntax-table)
+            (setq-local parse-sexp-ignore-comments t)
+            (forward-line (1- line))
+            (search-forward keyword)
+            (forward-comment (point-max))
+            (while (eq (char-after) ?^)     ; metadata such as ^:nexus/batch
+              (forward-char)
+              (forward-sexp)
+              (forward-comment (point-max)))
+            (when (looking-at "(fn\\_>")
+              (search-forward "["))
+            (when (eq (char-before) ?\[) (backward-char))
+            (cons kind (buffer-substring-no-properties
+                        (point) (progn (forward-sexp) (point)))))))))
+
+  (defun my/nexus--signature (keyword kind handler)
+    "Format KEYWORD and HANDLER as an action vector, without implicit arguments."
+    (if (not (string-prefix-p "[" handler))
+        (format "%s -> %s" keyword handler)
+      (let ((args (with-temp-buffer
+                    (insert (substring handler 1 -1))
+                    (set-syntax-table clojure-mode-syntax-table)
+                    (goto-char (point-min))
+                    (ignore-errors (forward-sexp (if (equal kind "effect") 2 1)))
+                    (string-trim (buffer-substring (point) (point-max))))))
+        (format "[%s]" (string-trim (concat keyword " " args))))))
+
+  (defun my/nexus-eldoc (callback &rest _)
+    "Report the arguments of the Nexus action at point to CALLBACK."
+    (when-let* ((keyword (thing-at-point 'symbol t))
+                ((string-match-p "\\`::?[^:]+\\'" keyword))
+                ((nth 1 (syntax-ppss)))
+                ((eq (char-after (nth 1 (syntax-ppss))) ?\[))
+                (project (project-current))
+                (found (my/nexus--registration keyword (project-root project))))
+      (funcall callback (my/nexus--signature keyword (car found) (cdr found))
+               :thing keyword :face 'font-lock-keyword-face)
+      t))
+
+  (defun my/nexus-eldoc-setup ()
+    "Add Nexus signatures to eldoc in this buffer."
+    (add-hook 'eldoc-documentation-functions #'my/nexus-eldoc nil t))
+  (add-hook 'clojure-mode-hook #'my/nexus-eldoc-setup)
+#+end_src
+
+*** Dev-namespace forms
+
+=, s d= offers the forms in the project's =(comment ;; dev= or =(comment ;; s-:= form, from =dev.clj= or =user.clj= under =dev/=, and evaluates the choice in that namespace. The marker keeps experiments in other comment forms out of the list.
+
+#+begin_src emacs-lisp
+  (defun my/clojure-dev-forms (root)
+    "Return (NS . FORMS) from the marked comment form of a dev namespace in ROOT.
+  The marker is a comment after the opening, as in `(comment ;; s-:'."
+    (seq-some
+     (lambda (file)
+       (with-temp-buffer
+         (insert-file-contents file)
+         (delay-mode-hooks (clojure-mode))
+         (when (re-search-forward "^(comment ;; \\(?:s-:\\|dev\\)" nil t)
+           (forward-line)
+           (let (forms)
+             (while (progn (forward-comment (point-max))
+                           (not (memq (char-after) '(?\) nil))))
+               (push (buffer-substring-no-properties
+                      (point) (progn (forward-sexp) (point)))
+                     forms))
+             (cons (clojure-find-ns) (nreverse forms))))))
+     (when (file-directory-p (expand-file-name "dev" root))
+       (directory-files-recursively (expand-file-name "dev" root)
+                                    "\\`\\(?:dev\\|user\\)\\.cljc?\\'"))))
+
+  (defun my/clojure-run-dev-form ()
+    "Choose a form from the project's dev namespace and evaluate it there."
+    (interactive)
+    (pcase-let* ((`(,ns . ,forms)
+                  (or (my/clojure-dev-forms (project-root (project-current t)))
+                      (user-error "No marked comment form in a dev namespace")))
+                 (form (completing-read (format "Eval in %s: " ns) forms))
+                 (repl (cider-current-repl 'clj 'ensure)))
+      (cider-nrepl-sync-request:eval (format "(require '%s)" ns) repl)
+      (cider-nrepl-request:eval form (cider-interactive-eval-handler)
+                                ns nil nil nil repl)))
+#+end_src
+
+*** Libraries and Hiccup
+
+=, l= searches Clojars and Maven Central through the [[https://github.com/babashka/neil][neil]] CLI (from =dev/clojure/clojure.nix=) and copies the coordinate of the chosen version.
+
+=, c h= pastes copied HTML as Hiccup with [[https://github.com/plexus/html-to-hiccup][html-to-hiccup]]. From visual state it converts the selection instead.
+
+#+begin_src emacs-lisp
+  (use-package neil
+    :ensure t
+    :commands neil-find-clojure-package)
+
+  (use-package html-to-hiccup
+    :ensure t
+    :commands (html-to-hiccup-yank html-to-hiccup-convert-region))
+
+  (defun my/html-to-hiccup ()
+    "Convert the visual selection to Hiccup, or paste copied HTML as Hiccup."
+    (interactive)
+    (if (evil-visual-state-p)
+        ;; `region-end' is one character short of an inclusive selection.
+        (let ((beg evil-visual-beginning)
+              (end evil-visual-end))
+          (evil-exit-visual-state)
+          (html-to-hiccup-convert-region beg end))
+      (call-interactively #'html-to-hiccup-yank)))
 #+end_src
 
 ** Nix
@@ -1917,3 +2293,10 @@ Bedrock: terminal-like buffers start in Emacs state so the terminal sees the key
                   eshell-mode-hook))
     (add-hook hook #'evil-emacs-state))
 #+end_src
+
+* References
+:PROPERTIES:
+:CUSTOM_ID: references
+:END:
+
+- [[https://github.com/magnars/emacsd-reboot][magnars/emacsd-reboot]] :: Magnar Sveen's Emacs configuration. Several snippets in this file are borrowed or adapted from it, mainly in [[#startup][Startup]] and [[#clojure][Clojure]].
