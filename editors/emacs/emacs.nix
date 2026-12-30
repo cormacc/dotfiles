@@ -80,6 +80,10 @@ in {
   ] ++ lib.optionals pkgs.stdenv.hostPlatform.isLinux [
     # GNOME desktop settings are not used by native macOS Emacs.
     gsettings-desktop-schemas
+  ] ++ lib.optionals pkgs.stdenv.hostPlatform.isDarwin [
+    # Dired's GNU long options need GNU ls. Emacs selects `gls' by itself, and
+    # the prefixed build does not shadow the BSD tools in the shell.
+    coreutils-prefixed
   ];
 
   home.file.".local/bin/md2org".source=./bin/md2org;
