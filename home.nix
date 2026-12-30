@@ -13,6 +13,6 @@
     ./dev/dev.nix
     ./dev/dev-linux.nix
     ./agents.nix
-    ./desktop/office.nix
+    ./desktop/spelling.nix
   ];
 }

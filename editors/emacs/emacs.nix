@@ -1,18 +1,6 @@
-{ config, lib, pkgs, inputs, ... }:
+{ config, lib, pkgs, ... }:
 
 let
-  # Spacemacs alone is held at Emacs 30.2 via the rev-pinned `nixpkgs-spacemacs`
-  # flake input -- 31.1 breaks it, and nixpkgs no longer carries an `emacs30-*`
-  # attribute. PATH `emacs` and every other config track the main nixpkgs.
-  pkgsSpacemacs = import inputs.nixpkgs-spacemacs {
-    inherit (pkgs.stdenv.hostPlatform) system;
-    config.allowUnfree = true;
-  };
-
-  # Pinned 30.2 Emacs used only by the `spacemacs` alias below. Not on PATH.
-  spacemacsEmacs = (pkgsSpacemacs.emacsPackagesFor pkgsSpacemacs.emacs).emacsWithPackages
-    (epkgs: [ epkgs.vterm ]);
-
   # Live-editable link into this directory of the dotfiles checkout.
   emacsDotfile = path: config.lib.file.mkOutOfStoreSymlink
     "${config.home.homeDirectory}/dotfiles/editors/emacs/${path}";
@@ -34,8 +22,6 @@ let
     else pkgs.mermaid-cli;
 
   commonSessionVariables = {
-    #Use xdg-config layout for spacemacs
-    SPACEMACSDIR = "${config.xdg.configHome}/spacemacs";
     #emacs/org need to find plantuml jar rather than binary
     PLANTUML_JAR = "${pkgs.plantuml}/lib/plantuml.jar";
   };
@@ -122,22 +108,7 @@ in {
   xdg.configFile."emacs/config.org".source = emacsDotfile "minimal/config.org";
 
 
-  # Alternate distributions
-
-  # ... Spacemacs
-
-  # Launched via the `spacemacs` alias on the pinned 30.2 build; deliberately not
-  # at ~/.config/emacs, which now holds the default literate config below.
-  home.file."${config.xdg.configHome}/emacs-spacemacs" = {
-    recursive = true;
-    source = builtins.fetchGit {
-      url = "https://github.com/syl20bnr/spacemacs";
-      ref = "develop";
-    };
-  };
-  # Editable in place, so an edit needs no Home Manager switch.
-  home.file."${config.xdg.configHome}/spacemacs".source = emacsDotfile "spacemacs";
-
+  # Alternate distributions (Spacemacs is in spacemacs.nix)
 
   # ... Corgi emacs... a clojure-focused minimal config with spacemacs-like keybindings
   # See https://github.com/corgi-emacs/corgi
@@ -154,6 +125,5 @@ in {
   # Bare `emacs` loads the default / literate config
   home.shellAliases = {
     cemacs = "emacs --init-dir ~/.config/emacs-corgi";
-    spacemacs = "${spacemacsEmacs}/bin/emacs --init-dir ${config.xdg.configHome}/emacs-spacemacs";
   };
 }

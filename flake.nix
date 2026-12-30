@@ -9,7 +9,7 @@
     # Spacemacs is incompatible with Emacs 31.1; every other config (and PATH
     # `emacs`) tracks the main nixpkgs input. A rev-pinned URL is immutable, so
     # `nix flake update` cannot move it -- bump deliberately if Spacemacs is
-    # ever ported. Consumed only by editors/emacs/emacs.nix (`spacemacs`).
+    # ever ported. Consumed only by editors/emacs/spacemacs.nix.
     nixpkgs-spacemacs.url = "github:nixos/nixpkgs/ac6b2166e7a9375683b8e98f860f273222337b16";
 
     home-manager = {
@@ -257,10 +257,24 @@
           modules = [
             ./home.nix
             ./home-work.nix
-            codex-desktop.homeManagerModules.default
           ];
           extraSpecialArgs = {
             cfgName = "default";
+            inherit inputs system;
+          };
+        };
+        # Primary development workstation (xps15): `default` plus the
+        # heavyweight and rarely used applications.
+        full = home-manager.lib.homeManagerConfiguration {
+          inherit pkgs;
+          modules = [
+            ./home.nix
+            ./home-work.nix
+            ./home-full.nix
+            codex-desktop.homeManagerModules.default
+          ];
+          extraSpecialArgs = {
+            cfgName = "full";
             inherit inputs system;
           };
         };

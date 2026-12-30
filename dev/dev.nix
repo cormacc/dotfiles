@@ -25,7 +25,6 @@
     # This page compares some fonts: https://jdsalaro.com/note/best-programming-fonts/index.html
     nerd-fonts.hack
     nerd-fonts.fira-code
-    nerd-fonts.iosevka
     nerd-fonts._0xproto
     nerd-fonts.jetbrains-mono
     nerd-fonts.caskaydia-cove

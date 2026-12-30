@@ -14,7 +14,8 @@
 #
 # Optional:
 #   --hm-config <name>   Home Manager configuration to apply after the
-#                        NixOS rebuild. Defaults to `default`. Use
+#                        NixOS rebuild. Defaults to `full` for xps15 and
+#                        `default` for every other profile. Use
 #                        `--skip-hm` to skip Home Manager entirely.
 #   --skip-hm            Don't run `home-manager switch`.
 #   --yes                Don't prompt before destructive steps.
@@ -49,7 +50,7 @@ set -euo pipefail
 # Arg parsing
 # -----------------------------------------------------------------------------
 profile=""
-hm_config="default"
+hm_config=""
 skip_hm=0
 assume_yes=0
 
@@ -83,6 +84,13 @@ done
 if [ -z "$profile" ]; then
     echo "error: profile name required" >&2
     usage 2
+fi
+
+if [ -z "$hm_config" ]; then
+    case "$profile" in
+        xps15) hm_config="full" ;;
+        *) hm_config="default" ;;
+    esac
 fi
 
 # -----------------------------------------------------------------------------
