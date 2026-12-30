@@ -1,4 +1,9 @@
 /dev/clojure/config/.*
+!/dev/clojure/config/.cljconf/
+# REPL history, caches and the ClojureDocs download
+/dev/clojure/config/.cljconf/org.clojure/clojure-cli.repl/*
+!/dev/clojure/config/.cljconf/org.clojure/clojure-cli.repl/deps.edn
+!/dev/clojure/config/.cljconf/org.clojure/clojure-cli.repl/src/
 .lsp
 .clj-kondo
 .agents/tmp

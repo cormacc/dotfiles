@@ -1,0 +1,4 @@
+{:editing-mode :vi
+ ;; For `cider-connect`: the CIDER test runner and debugger. Optional, so that the
+ ;; REPL still starts when clojure-cli.repl/deps.edn does not resolve.
+ :middleware [^:optional cider.nrepl/cider-middleware]}

@@ -1,0 +1,6 @@
+{:paths ["src"]
+ :aliases
+ {:clojure-cli.repl/server
+  ;; Match `cider-required-middleware-version` in the installed CIDER: while the major
+  ;; version is 0, CIDER accepts only the same minor version.
+  {:extra-deps {cider/cider-nrepl {:mvn/version "0.66.0-alpha4"}}}}}

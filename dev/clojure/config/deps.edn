@@ -36,6 +36,24 @@
   :lib/kaocha
   {:extra-deps {lambdaisland/kaocha {:mvn/version "1.91.1392"}}}
 
+  ;; Default REPL: https://github.com/clojure/clojure-cli.repl
+  ;; - `clojure -M:repl` in a project directory; add project aliases before it, e.g. -M:dev:repl
+  ;; - use `clojure`, not `clj`: the client has its own line editor, which rlwrap would wrap
+  ;; - settings are in .cljconf/org.clojure/clojure-cli.repl.edn
+  ;; Keep the version the same in all three aliases.
+  ;; On JDK 21+, nREPL can interrupt a busy loop only with allowAttachSelf.
+  :repl {:extra-deps {io.github.clojure/clojure-cli.repl-server {:mvn/version "0.3.0"}}
+         :jvm-opts ["-Djdk.attach.allowAttachSelf"]
+         :main-opts ["-m" "clojure-cli.repl.server" "repl"]}
+  ;; The two halves of :repl, for a server that outlives its terminal
+  :serve {:extra-deps {io.github.clojure/clojure-cli.repl-server {:mvn/version "0.3.0"}}
+          :jvm-opts ["-Djdk.attach.allowAttachSelf"]
+          :main-opts ["-m" "clojure-cli.repl.server"]}
+  :attach {:replace-paths []
+           :replace-deps {io.github.clojure/clojure-cli.repl-client {:mvn/version "0.3.0"}}
+           :jvm-opts ["--enable-native-access=ALL-UNNAMED"]
+           :main-opts ["-m" "clojure-cli.repl.client"]}
+
 ;; https://github.com/bhauman/rebel-readline
   ;; clojure -Xrebel for a rebel repl
   :rebel {:extra-deps {com.bhauman/rebel-readline {:mvn/version "0.1.5"}}
