@@ -70,7 +70,10 @@ A literate, Evil-based Emacs configuration, small enough to read end to end.
 - [[#language-support][Language support]]
   - [[#c-and-c][C and C++]]
     - [[#ceedling][Ceedling]]
+  - [[#emacs-lisp][Emacs Lisp]]
   - [[#clojure][Clojure]]
+    - [[#repl-sessions][REPL sessions]]
+    - [[#snippets-in-registers][Snippets in registers]]
     - [[#evaluation-in-normal-state][Evaluation in normal state]]
     - [[#source-test-and-scene][Source, test and scene]]
     - [[#babashka-tasks][Babashka tasks]]
@@ -116,6 +119,11 @@ Deleted files go to the trash: the macOS build has a native function for it, and
       ;; TAB always re-indents; see Keybindings > Indentation.
       tab-always-indent t
       delete-by-moving-to-trash t
+      ;; Do not copy a remote file to the local trash to delete it.
+      remote-file-name-inhibit-delete-by-moving-to-trash t
+      ;; Home Manager links point into this repository.
+      vc-follow-symlinks t
+      kill-do-not-save-duplicates t
       eval-expression-print-level 100
       ;; Copy and move default to the directory in the other window.
       dired-dwim-target t
@@ -144,7 +152,14 @@ Deleted files go to the trash: the macOS build has a native function for it, and
 
 (global-display-line-numbers-mode 1)
 (add-hook 'text-mode-hook (lambda () (setq truncate-lines nil)))
-(add-hook 'before-save-hook #'delete-trailing-whitespace)
+(defun my/delete-trailing-whitespace ()
+  "Delete trailing whitespace, except where it has a meaning.
+Two trailing spaces are a line break in Markdown.  In a patch, a space
+alone on a line is an empty context line."
+  (unless (derived-mode-p '(markdown-mode markdown-ts-mode diff-mode))
+    (delete-trailing-whitespace)))
+
+(add-hook 'before-save-hook #'my/delete-trailing-whitespace)
 #+end_src
 
 ** Run-time state hygiene (no-littering)
@@ -1956,6 +1971,26 @@ The =g= prefix is declared in [[#c-and-c][C and C++]]; re-declaring it here woul
     (my/bind-ceedling 'c-ts-base-mode-map))
 #+end_src
 
+** Emacs Lisp
+
+The eval, REPL and test keys match the [[#clojure][Clojure]] ones where Emacs has an equivalent command.
+
+#+begin_src emacs-lisp
+  (my/local-leader
+    :keymaps '(emacs-lisp-mode-map lisp-interaction-mode-map)
+    "e"   (cons "eval" (make-sparse-keymap))
+    "e e" '("last sexp" . eval-last-sexp)
+    "e f" '("defun" . eval-defun)
+    "e b" '("buffer" . eval-buffer)
+    "e r" '("region" . eval-region)
+    "e p" '("pprint last sexp" . pp-eval-last-sexp)
+    "e m" '("macroexpand" . pp-macroexpand-last-sexp)
+    "s"   (cons "repl" (make-sparse-keymap))
+    "s s" '("ielm" . ielm)
+    "t"   (cons "test" (make-sparse-keymap))
+    "t t" '("run ERT tests" . ert))
+#+end_src
+
 ** Clojure
 
 The =g= prefix is declared in [[#remote-repositories-remoto][Remote repositories (remoto)]]. Do not declare it again in the =cider= block, and do not bind the empty key =""= there: each replaces the existing keymap and loses =, g d=.
@@ -1966,7 +2001,8 @@ The =g= prefix is declared in [[#remote-repositories-remoto][Remote repositories
     :mode (("\\.clj\\'" . clojure-mode)
            ("\\.cljs\\'" . clojurescript-mode)
            ("\\.cljc\\'" . clojurec-mode)
-           ("\\.edn\\'" . clojure-mode))
+           ("\\.edn\\'" . clojure-mode)
+           ("\\.bb\\'" . clojure-mode))
     :init
     (setq clojure-toplevel-inside-comment-form t))
 
@@ -2011,7 +2047,36 @@ The =g= prefix is declared in [[#remote-repositories-remoto][Remote repositories
       "c i" '("cycle if" . clojure-cycle-if)
       "c p" '("cycle privacy" . clojure-cycle-privacy)
       "c h" '("HTML to hiccup" . my/html-to-hiccup)
-      "l"   '("find library" . neil-find-clojure-package)))
+      "l"   '("find library" . neil-find-clojure-package)
+      "e c" '("last sexp to comment" . cider-pprint-eval-last-sexp-to-comment)
+      "e k" '("interrupt" . cider-interrupt)
+      "e n" '("ns form" . cider-eval-ns-form)
+      "e r" '("region" . cider-eval-region)
+      "e t" '("toggle trace" . cider-toggle-trace-var)
+      "e u" '("up to point" . cider-eval-sexp-up-to-point))
+
+    ;; After the prefixes above, which replace any existing keymap.
+    (my/local-leader
+      :keymaps '(clojure-mode-map cider-repl-mode-map)
+      ","     '("eval register" . my/cider-eval-register)
+      "s c"   (cons "connect" (make-sparse-keymap))
+      "s c c" '("clj" . cider-connect-clj)
+      "s c s" '("cljs" . cider-connect-cljs)
+      "s c b" '("clj and cljs" . cider-connect-clj&cljs)
+      "s j"   (cons "jack in" (make-sparse-keymap))
+      "s j s" '("cljs" . cider-jack-in-cljs)
+      "s j b" '("clj and cljs" . cider-jack-in-clj&cljs)
+      "s k"   '("clear output" . cider-find-and-clear-repl-output)
+      "s l"   '("link project" . sesman-link-with-project)
+      "s L"   '("unlink" . sesman-unlink)
+      "s n"   '("use this namespace" . cider-repl-set-ns)
+      "s o"   '("other repl type" . cider-repl-switch-to-other)
+      "s q"   '("quit" . cider-quit)
+      "s r"   '("restart" . cider-restart))
+
+    (my/local-leader
+      :keymaps 'cider-repl-mode-map
+      "s s" '("back to source" . cider-switch-to-last-clojure-buffer)))
 
   (use-package lispyville
     :ensure t
@@ -2020,7 +2085,50 @@ The =g= prefix is declared in [[#remote-repositories-remoto][Remote repositories
     :config
     (lispyville-set-key-theme
      '(operators c-w prettify text-objects atom-motions
-       additional additional-insert slurp/barf-lispy commentary)))
+       additional additional-insert slurp/barf-lispy commentary))
+    ;; The `additional-movement' theme also takes [ and ], which are
+    ;; evil-collection prefixes, so bind only these two.
+    (evil-define-key 'motion lispyville-mode-map
+      "H" #'lispyville-backward-sexp
+      "L" #'lispyville-forward-sexp))
+#+end_src
+
+In the Lisp modes, =H= and =L= move by sexp instead of to the top and bottom of the window, so =dL= deletes one form and =yL= copies it.
+
+*** REPL sessions
+
+The =, s= keys and =, ,= in the =cider= block work in source buffers and in the REPL buffer. =, s s= toggles between the two.
+
+=, s l= links the current project to a running session. It is the way to use the REPL of another project, because =sesman-use-friendly-sessions= is off.
+
+*** Snippets in registers
+
+=, ,= and a letter evaluates the Clojure code in that register, in the namespace of the current buffer, and pretty-prints the result. Registers hold code that works in any project; [[#dev-namespace-forms][Dev-namespace forms]] covers the code that one project defines. =C-x r s= stores the region in a register for the session.
+
+=k= runs the Kaocha tests of the current namespace and =K= runs all of them. Both need Kaocha in the REPL, for example from the =:lib/kaocha= alias.
+
+#+begin_src emacs-lisp
+  (defun my/cider-eval-register (register)
+    "Evaluate the Clojure code in REGISTER and pretty-print the result.
+  A leading #_clj or #_cljs selects the type of REPL.  The code runs in the
+  namespace of the current buffer."
+    (interactive (list (register-read-with-preview "Eval register: ")))
+    (let* ((text (get-register register))
+           (type (and (stringp text)
+                      (cond ((string-prefix-p "#_cljs" text) 'cljs)
+                            ((string-prefix-p "#_clj" text) 'clj))))
+           (ns (cider-current-ns)))
+      (unless (stringp text)
+        (user-error "No text in register %s" (single-key-description register)))
+      (if (not type)
+          (cider--pprint-eval-form text)
+        (with-current-buffer (or (car (cider-repls type))
+                                 (user-error "No %s REPL" type))
+          (let ((cider-buffer-ns ns))
+            (cider--pprint-eval-form text))))))
+
+  (set-register ?k "#_clj (do (require 'kaocha.repl) (kaocha.repl/run))")
+  (set-register ?K "#_clj (do (require 'kaocha.repl) (kaocha.repl/run-all))")
 #+end_src
 
 *** Evaluation in normal state
@@ -2044,6 +2152,7 @@ In Evil normal state, point is on the closing parenthesis, not after it. evil-co
     (dolist (cmd '(cider-pprint-eval-last-sexp
                    cider-inspect-last-sexp
                    cider-tap-last-sexp
+                   cider-pprint-eval-last-sexp-to-comment
                    my/cider-eval-last-sexp-in-lets))
       (advice-add cmd :around #'evil-collection-cider-last-sexp)))
 #+end_src
@@ -2300,3 +2409,4 @@ Bedrock: terminal-like buffers start in Emacs state so the terminal sees the key
 :END:
 
 - [[https://github.com/magnars/emacsd-reboot][magnars/emacsd-reboot]] :: Magnar Sveen's Emacs configuration. Several snippets in this file are borrowed or adapted from it, mainly in [[#startup][Startup]] and [[#clojure][Clojure]].
+- [[https://github.com/corgi-emacs/corgi][corgi-emacs/corgi]] :: Arne Brasseur's Evil-based Clojure configuration. The REPL session keys, register snippets and shared Lisp eval keys are adapted from it.

@@ -1,0 +1,213 @@
+#+TITLE: Review of upstream Corgi before its removal
+#+DATE: 2026-12-30 Wed
+#+SETUPFILE: ../../TASKS.setup.org
+#+STATUS: Applied
+#+NO_SPEC: true
+
+* Intent
+
+Find ideas in the latest [[https://github.com/corgi-emacs/corgi][Corgi]] that are worth adapting for [[file:../../editors/emacs/minimal/config.org][the minimal config]], before =editors/emacs/corgi= is removed. Reviewed: =corgi= at =555150c= (14 Sep 2026) and =corgi-packages= at =999ff24= (12 Oct 2026). The fix and Priorities 1 and 2 are applied; =config.org= is the authority for that code. The Priority 3 items are proposals.
+
+* Summary
+
+Corgi is Evil-based and Clojure-first, so its keys transfer directly. Its 2026 overhaul moved it towards what the minimal config already has: consult, vertico, corfu, embark, project.el and =undo-redo=. What remains useful is its CIDER session handling and its consistent keys across Lisp languages.
+
+Our copy holds nothing to keep. It is the upstream sample config, with one workaround for a dead =paredit= URL and an older Straight bootstrap version.
+
+| Priority | Item                                                                    | Source file         | Form                |
+|----------+-------------------------------------------------------------------------+---------------------+---------------------|
+|      Fix | Saving a Markdown file or a patch removes whitespace that has a meaning | sample =init.el=    | snippet             |
+|        1 | REPL session keys: connect, quit, restart, link, interrupt              | =corgi-keys.el=     | keys                |
+|        1 | The same eval keys in Emacs Lisp buffers                                | =corgi-signals.el=  | keys                |
+|        1 | Run saved Clojure snippets from registers with =, ,=                    | =corgi-clojure.el=  | snippet             |
+|        2 | =H= and =L= move by sexp in Lisp buffers                                | =corgi-evil.el=     | keys, on lispyville |
+|        2 | Open =.bb= files in =clojure-mode=                                      | =corgi-clojure.el=  | one line            |
+|        2 | Three small defaults                                                    | =corgi-defaults.el= | settings            |
+|        3 | Optional items                                                          | various             | see below           |
+
+** Licence
+
+Corgi's README states GPL 3. The snippets below are new code for the same ideas, not copies.
+
+** What was tested
+
+The snippets ran in a separate Emacs 31.1 daemon on macOS with a copy of the minimal config, and against a Babashka nREPL. Not tested: Linux, a JVM or ClojureScript REPL, the Kaocha register contents, and the whitespace fix in =markdown-ts-mode= (this Mac has no Markdown grammar). The snippets have no platform-specific code.
+
+* Fix
+
+** Trailing whitespace that has a meaning
+
+=config.org= deletes trailing whitespace on every save, in every mode. In Markdown, two trailing spaces are a line break; in a patch, a space alone on a line is an empty context line. A test save removed both. Corgi limits the hook to =prog-mode=. The version below keeps the present behaviour everywhere else, including Org and YAML.
+
+#+BEGIN_SRC emacs-lisp :tangle no
+(defun my/delete-trailing-whitespace ()
+  "Delete trailing whitespace, except where it has a meaning.
+Two trailing spaces are a line break in Markdown.  In a patch, a space
+alone on a line is an empty context line."
+  (unless (derived-mode-p '(markdown-mode markdown-ts-mode diff-mode))
+    (delete-trailing-whitespace)))
+
+(add-hook 'before-save-hook #'my/delete-trailing-whitespace)
+#+END_SRC
+
+Both Markdown modes are listed, because =.md= files open in =markdown-mode= until the grammar is installed.
+
+* Priority 1
+
+** REPL sessions
+
+The minimal config binds jack-in and =, s s= only. The =clojure -M:repl= workflow needs connect more than jack-in. Linking matters more since =sesman-use-friendly-sessions= was turned off: =, s l= is the explicit way to use the REPL of another project.
+
+The local leader does not work in the REPL buffer at present: =,= there is Evil's reverse find. The first two blocks fix that, so =, s s= toggles both ways. (=g z= from evil-collection already does.)
+
+#+BEGIN_SRC emacs-lisp :tangle no
+(my/local-leader
+  :keymaps '(clojure-mode-map cider-repl-mode-map)
+  ","     '("eval register" . my/cider-eval-register)
+  "s c"   (cons "connect" (make-sparse-keymap))
+  "s c c" '("clj" . cider-connect-clj)
+  "s c s" '("cljs" . cider-connect-cljs)
+  "s c b" '("clj and cljs" . cider-connect-clj&cljs)
+  "s j"   (cons "jack in" (make-sparse-keymap))
+  "s j s" '("cljs" . cider-jack-in-cljs)
+  "s j b" '("clj and cljs" . cider-jack-in-clj&cljs)
+  "s k"   '("clear output" . cider-find-and-clear-repl-output)
+  "s l"   '("link project" . sesman-link-with-project)
+  "s L"   '("unlink" . sesman-unlink)
+  "s n"   '("use this namespace" . cider-repl-set-ns)
+  "s o"   '("other repl type" . cider-repl-switch-to-other)
+  "s q"   '("quit" . cider-quit)
+  "s r"   '("restart" . cider-restart))
+
+(my/local-leader
+  :keymaps 'cider-repl-mode-map
+  "s s" '("back to source" . cider-switch-to-last-clojure-buffer))
+
+(my/local-leader
+  :keymaps 'clojure-mode-map
+  "e c" '("last sexp to comment" . cider-pprint-eval-last-sexp-to-comment)
+  "e k" '("interrupt" . cider-interrupt)
+  "e n" '("ns form" . cider-eval-ns-form)
+  "e r" '("region" . cider-eval-region)
+  "e t" '("toggle trace" . cider-toggle-trace-var)
+  "e u" '("up to point" . cider-eval-sexp-up-to-point))
+
+(advice-add 'cider-pprint-eval-last-sexp-to-comment
+            :around #'evil-collection-cider-last-sexp)
+#+END_SRC
+
+- The key layout follows our prefixes, not Corgi's: Corgi has =, c= for connect and =, l= for link, but we use those for code shape and =neil=.
+- =cider-pprint-eval-last-sexp-to-comment= needs the normal-state advice. Without it, the comment goes inside the closing parenthesis.
+- These lines belong in the =:config= of the =cider= block, after the =e= and =s= prefixes. The =cider-repl-mode-map= bindings need no prefix declaration.
+
+** Emacs Lisp eval keys
+
+Corgi maps abstract "signals" such as =:eval/last-sexp= to a command for each major mode, so =, e e= works the same in each language. The mechanism (its =corkey= package) is a second keybinding system beside =general=, and is not worth adding. The convention is: no =, e= keys exist in Emacs Lisp buffers today.
+
+#+BEGIN_SRC emacs-lisp :tangle no
+(my/local-leader
+  :keymaps '(emacs-lisp-mode-map lisp-interaction-mode-map)
+  "e"   (cons "eval" (make-sparse-keymap))
+  "e e" '("last sexp" . eval-last-sexp)
+  "e f" '("defun" . eval-defun)
+  "e b" '("buffer" . eval-buffer)
+  "e r" '("region" . eval-region)
+  "e p" '("pprint last sexp" . pp-eval-last-sexp)
+  "e m" '("macroexpand" . pp-macroexpand-last-sexp)
+  "s"   (cons "repl" (make-sparse-keymap))
+  "s s" '("ielm" . ielm)
+  "t"   (cons "test" (make-sparse-keymap))
+  "t t" '("run ERT tests" . ert))
+#+END_SRC
+
+=, e e= in normal state evaluates the form that point closes; Evil already corrects this command.
+
+** Clojure snippets in registers
+
+=, ,= then a letter evaluates the Clojure code in that register and pretty-prints the result. It complements =, s d=: that command runs forms that one project defines, and registers hold forms that work in any project. Add one for the session with =C-x r s=.
+
+#+BEGIN_SRC emacs-lisp :tangle no
+(defun my/cider-eval-register (register)
+  "Evaluate the Clojure code in REGISTER and pretty-print the result.
+A leading #_clj or #_cljs selects the type of REPL.  The code runs in the
+namespace of the current buffer."
+  (interactive (list (register-read-with-preview "Eval register: ")))
+  (let* ((text (get-register register))
+         (type (and (stringp text)
+                    (cond ((string-prefix-p "#_cljs" text) 'cljs)
+                          ((string-prefix-p "#_clj" text) 'clj))))
+         (ns (cider-current-ns)))
+    (unless (stringp text)
+      (user-error "No text in register %s" (single-key-description register)))
+    (if (not type)
+        (cider--pprint-eval-form text)
+      (with-current-buffer (or (car (cider-repls type))
+                               (user-error "No %s REPL" type))
+        (let ((cider-buffer-ns ns))
+          (cider--pprint-eval-form text))))))
+
+(set-register ?k "#_clj (do (require 'kaocha.repl) (kaocha.repl/run))")
+(set-register ?K "#_clj (do (require 'kaocha.repl) (kaocha.repl/run-all))")
+#+END_SRC
+
+Two differences from Corgi. The code runs in the namespace of the buffer that you call it from: Corgi's version uses the namespace of the REPL when a =#_clj= marker is present, so =kaocha.repl/run= would test the wrong namespace. And Corgi's ={{...}}= Emacs Lisp interpolation is omitted.
+
+The Kaocha snippets need Kaocha in the running REPL: the =:lib/kaocha= alias in [[file:../../dev/clojure/config/deps.edn][deps.edn]]. Corgi also defines =user/go=, =user/reset= and =user/browse=. =, s d= covers those.
+
+* Priority 2
+
+** Movement by sexp
+
+Corgi replaces Evil's =H= and =L= (top and bottom of the window) with backward and forward sexp. =dL= then deletes one form, and =yL= copies it. lispyville has the motions, but its =additional-movement= theme also takes =[= and =]=, which are the evil-collection prefixes for =] b=, =] q= and others. Bind only the two:
+
+#+BEGIN_SRC emacs-lisp :tangle no
+(with-eval-after-load 'lispyville
+  (evil-define-key 'motion lispyville-mode-map
+    "H" #'lispyville-backward-sexp
+    "L" #'lispyville-forward-sexp))
+#+END_SRC
+
+Cost: =H= and =L= lose their Vim meaning in Lisp buffers.
+
+** Babashka files
+
+A =.bb= file without a =#!= line opens in =fundamental-mode=. Files with =#!/usr/bin/env bb= already work. Add to the =:mode= list of =clojure-mode=:
+
+#+BEGIN_SRC emacs-lisp :tangle no
+("\\.bb\\'" . clojure-mode)
+#+END_SRC
+
+** Defaults
+
+#+BEGIN_SRC emacs-lisp :tangle no
+(setq ;; Do not copy a file from a remote host to the local trash to delete it.
+      remote-file-name-inhibit-delete-by-moving-to-trash t
+      ;; Home Manager links point into this repository.
+      vc-follow-symlinks t
+      kill-do-not-save-duplicates t)
+#+END_SRC
+
+The first follows from =delete-by-moving-to-trash=, which the config sets. The second stops the question that Emacs asks when you open a linked dotfile.
+
+* Priority 3
+
+- Empty stack traces :: HotSpot can drop the stack trace of an exception that is thrown often. Corgi adds =-XX:-OmitStackTraceInFastThrow= to jack-in. For us it belongs in =:jvm-opts= of the =:repl= and =:serve= aliases, because we connect. The option is on by default in JDK 21, but 400,000 throws of each of three exception types on JDK 21 and 25 did not lose a trace. Add it only if you see the problem.
+- Edit a string in its own buffer :: The =string-edit-at-point= package (MELPA) removes the escapes while you edit. Useful for docstrings and embedded JSON. Emacs 31.1 has the library =string-edit=, but not this command.
+- Mode line colour by Evil state :: =corgi-evil-colorize-modeline=. A matter of taste.
+- =pixel-scroll-precision-mode= :: Smooth scrolling in graphical frames.
+- =rainbow-delimiters= :: Colours parentheses by depth.
+
+* Not recommended
+
+- The Babashka fallback REPL. It starts a process with every Emacs, and its advice on =cider-current-repl= can send code to Babashka when you expect the project's REPL. =cider-jack-in-universal= starts one on request.
+- The REPL indicator in the mode line. CIDER's own shows the type, project and port, or "not connected".
+- =clj-ns-name=, which names buffers after their namespace. It needs projectile, and advises =find-file-noselect=. =uniquify= already separates files with the same name.
+- =aggressive-indent=. It reindents code that you did not edit, which adds noise to diffs of shared projects.
+- The jump-list advice on =cider-find-var=. =g d= already records the position, so =C-o= returns.
+- The prompt that creates a missing parent directory. Emacs offers this when you save.
+- Command as Control on macOS. It changes every Command shortcut.
+- The dead-REPL clean-up. =cider-reuse-dead-repls= is set to =auto=.
+
+* Removing Corgi
+
+=editors/emacs/corgi=, its links and the =cemacs= alias are removed. On each host, delete =~/.config/emacs-corgi= after the switch: it holds Straight's clones and other state that Home Manager does not own.
