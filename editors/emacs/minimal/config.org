@@ -14,13 +14,16 @@ A literate, Evil-based Emacs configuration, small enough to read end to end.
   - [[#defaults][Defaults]]
   - [[#run-time-state-hygiene-no-littering][Run-time state hygiene (no-littering)]]
   - [[#server][Server]]
+  - [[#local-modules][Local modules]]
   - [[#optimisation][Optimisation]]
   - [[#restore-open-buffers][Restore open buffers]]
 - [[#keybindings][Keybindings]]
+  - [[#general-and-which-key][General and which-key]]
   - [[#evil][Evil]]
   - [[#core-keybindings---leaders-and-prefixes][Core keybindings - leaders and prefixes]]
   - [[#session][Session]]
-  - [[#editing-text][Editing text]]
+- [[#editing][Editing]]
+  - [[#comments-and-strings][Comments and strings]]
   - [[#undo-history][Undo history]]
   - [[#soft-wrapping][Soft wrapping]]
   - [[#expand-region][Expand region]]
@@ -36,10 +39,11 @@ A literate, Evil-based Emacs configuration, small enough to read end to end.
   - [[#files][Files]]
   - [[#file-manager-dirvish][File manager (dirvish)]]
   - [[#project][Project]]
+    - [[#babashka-tasks][Babashka tasks]]
   - [[#jump][Jump]]
 - [[#ui][UI]]
-  - [[#fonts][Fonts]]
-  - [[#themes][Themes]]
+  - [[#icons][Icons]]
+  - [[#theme-font-and-display-toggles][Theme, font and display toggles]]
   - [[#landing-page][Landing page]]
 - [[#completion][Completion]]
   - [[#minibuffer][Minibuffer]]
@@ -47,6 +51,7 @@ A literate, Evil-based Emacs configuration, small enough to read end to end.
   - [[#corfu][corfu]]
   - [[#embark-and-wgrep][embark and wgrep]]
 - [[#version-control][Version control]]
+  - [[#magit][Magit]]
   - [[#changes-and-file-history][Changes and file history]]
   - [[#remote-repositories-remoto][Remote repositories (remoto)]]
 - [[#tools][Tools]]
@@ -71,12 +76,12 @@ A literate, Evil-based Emacs configuration, small enough to read end to end.
   - [[#c-and-c][C and C++]]
     - [[#ceedling][Ceedling]]
   - [[#emacs-lisp][Emacs Lisp]]
+  - [[#structural-lisp-editing-lispyville][Structural Lisp editing (lispyville)]]
   - [[#clojure][Clojure]]
     - [[#repl-sessions][REPL sessions]]
     - [[#snippets-in-registers][Snippets in registers]]
     - [[#evaluation-in-normal-state][Evaluation in normal state]]
     - [[#source-test-and-scene][Source, test and scene]]
-    - [[#babashka-tasks][Babashka tasks]]
     - [[#nexus-signatures][Nexus signatures]]
     - [[#dev-namespace-forms][Dev-namespace forms]]
     - [[#libraries-and-hiccup][Libraries and Hiccup]]
@@ -91,6 +96,14 @@ Tangling concatenates blocks in order, so this must stay the first source block:
 #+begin_src emacs-lisp
   ;;; config.el --- tangled from config.org -*- lexical-binding: t; -*-
 #+end_src
+
+Block order is not the whole load order. Code outside =use-package=, a =use-package= form with =:ensure nil=, and each =my/leader= call run while this file loads. So do the packages queued before =(elpaca-wait)= in [[#core-keybindings---leaders-and-prefixes][Core keybindings]]. The body of each later =:ensure t= form runs after the whole file has loaded. Most blocks after that wait can therefore move freely, within these rules:
+
+- This block is first.
+- [[#run-time-state-hygiene-no-littering][no-littering]] comes before anything that writes state: the server, desktop, recentf and savehist.
+- =(elpaca-wait)= comes before the first =my/leader= call.
+- A prefix is declared once for each keymap, before its keys: a second declaration replaces the first and loses its keys.
+- [[#direnv-envrc][direnv]] stays after [[#magit][Magit]], because the order of their advice on =shell-command= depends on it.
 
 * Startup
 ** Defaults
@@ -220,6 +233,18 @@ Start the Emacs server in every interactive session, so =emacsclient= (shell =$E
       (server-start)))
 #+end_src
 
+** Local modules
+
+Code with its own logic is in =lisp/= beside this file, where it can be compiled and tested; the keys and the reason for each module stay here. The path comes from the real location of =config.org=, so a copy or a worktree loads its own modules.
+
+#+begin_src emacs-lisp
+  (add-to-list 'load-path
+               (expand-file-name
+                "lisp" (file-name-directory
+                        (file-truename
+                         (expand-file-name "config.org" user-emacs-directory)))))
+#+end_src
+
 ** Optimisation
 
 =early-init.el= owns the garbage collection threshold, so this block does not set it.
@@ -293,7 +318,8 @@ activated, so restored buffers get their real major modes."
 #+end_src
 
 * Keybindings
-general.el, which-key and evil.
+** General and which-key
+
 #+begin_src emacs-lisp
 (use-package general
   :ensure (:wait t)
@@ -391,7 +417,8 @@ Labels use which-key's keymap-based replacement, not general's =:which-key= keyw
   "g"   (cons "git" (make-sparse-keymap))
   "p"   (cons "project" (make-sparse-keymap))
   "a"   (cons "ai" (make-sparse-keymap))
-  "t"   (cons "toggles" (make-sparse-keymap)))
+  "t"   (cons "toggles" (make-sparse-keymap))
+  "x"   (cons "text" (make-sparse-keymap)))
 #+end_src
 
 =SPC m= re-dispatches =,= so the local-leader menu is reachable from the global leader. Defined after the table because =general-simulate-key= returns a command that must exist when the binding is made.
@@ -433,7 +460,8 @@ starts fresh; use \\[restart-emacs] to come back to this session."
     "q r" '("restart emacs" . restart-emacs))
 #+end_src
 
-** Editing text
+* Editing
+** Comments and strings
 #+begin_src emacs-lisp
 (my/leader
   "; ;" '("comment dwim" . comment-dwim))
@@ -447,7 +475,6 @@ starts fresh; use \\[restart-emacs] to come back to this session."
     :commands string-edit-at-point)
 
   (my/leader
-    "x"   (cons "text" (make-sparse-keymap))
     "x s" '("edit string" . string-edit-at-point))
 #+end_src
 
@@ -529,7 +556,7 @@ What starts: from visual state the selection is the occurrence; from normal stat
 
 =iedit state= inherits normal state, so ordinary motions still work. On top: =n= / =N= next and previous occurrence, =gg= / =G= first and last, =0= / =$= start and end of the occurrence, =TAB= toggle the occurrence at point, =D= delete the occurrences, =S= delete them and enter =iedit-insert state=, =p= replace them with the last yank, =F= / =L= restrict the scope to the function or the line, =J= / =K= grow it one line down or up, =#= number the occurrences, =V= hide the lines with no occurrence, =U= up-case and =C-S-u= down-case. =ESC= or =C-g= leaves; from =iedit-insert state=, =ESC= returns to =iedit state= and =C-g= goes straight to normal state.
 
-=iedit= is in the tree already as a [[#clojure][lispy]] dependency, but it is declared here because =iedit-toggle-key-default= must be nil before it loads: iedit otherwise claims the global =C-;= and starts plain =iedit-mode=, outside the Evil state.
+=iedit= is in the tree already as a [[#structural-lisp-editing-lispyville][lispyville]] dependency, but it is declared here because =iedit-toggle-key-default= must be nil before it loads: iedit otherwise claims the global =C-;= and starts plain =iedit-mode=, outside the Evil state.
 
 =evil-iedit-state= carries a 2014 copy of =iedit-done=, redefined only to stop iedit pushing the occurrence onto the kill ring. iedit has had =iedit-auto-save-occurrence-in-kill-ring= for that since, and its own =iedit-done= has moved on: the copy drops the =iedit-occurrence-type-global= hand-over that =C-u C-u= reads back, drops the =widen= that ends a scope narrowed under =iedit-auto-narrow=, and repeats buffering cleanup that =iedit-lib-cleanup= now does with kmacro support. Loading =iedit= again after the package restores the upstream definition, and the option covers the kill ring.
 
@@ -1057,6 +1084,56 @@ Built-in =project.el=; no projectile.
     "p b" '("buffers" . project-switch-to-buffer))
 #+end_src
 
+*** Babashka tasks
+
+=my/with-temp-buffer-env= keeps the [[#direnv-envrc][direnv]] environment, which is buffer-local, so that a =bb= or =rg= from the project's dev shell is found.
+
+=SPC p t= runs a task from the nearest =bb.edn= above the file. Each task has its own compilation buffer, so a watch task can continue while another runs.
+
+#+begin_src emacs-lisp
+  (defmacro my/with-temp-buffer-env (&rest body)
+    "Like `with-temp-buffer' for BODY, but with this buffer's process environment."
+    (declare (indent 0))
+    (let ((path (make-symbol "path")) (env (make-symbol "env")))
+      `(let ((,path exec-path) (,env process-environment))
+         (with-temp-buffer
+           (setq-local exec-path ,path
+                       process-environment ,env)
+           ,@body))))
+
+  (defun my/bb-tasks (root)
+    "Return an alist of (TASK . DOC) for the bb.edn in ROOT."
+    (let ((default-directory root))
+      (my/with-temp-buffer-env
+        (unless (eql 0 (process-file "bb" nil t nil "tasks"))
+          (user-error "bb tasks failed: %s" (string-trim (buffer-string))))
+        (goto-char (point-min))
+        (when (re-search-forward "^The following tasks" nil t)
+          (forward-line)
+          (cl-loop while (re-search-forward "^\\([^ \n]+\\)\\(?: +\\(.*\\)\\)?$" nil t)
+                   collect (cons (match-string 1) (or (match-string 2) "")))))))
+
+  (defun my/bb-run-task ()
+    "Choose a Babashka task and run it with `compile' from its bb.edn."
+    (interactive)
+    (let* ((root (or (locate-dominating-file default-directory "bb.edn")
+                     (user-error "No bb.edn above %s" default-directory)))
+           (tasks (or (my/bb-tasks root) (user-error "No tasks in %sbb.edn" root)))
+           (completion-extra-properties
+            (list :annotation-function
+                  (lambda (task) (concat "  " (cdr (assoc task tasks))))))
+           (task (completing-read "bb task: " tasks nil t))
+           (default-directory root)
+           (compilation-buffer-name-function
+            (lambda (_mode) (format "*bb %s: %s*"
+                                    (file-name-nondirectory (directory-file-name root))
+                                    task))))
+      (compile (concat "bb " (shell-quote-argument task)))))
+
+  (my/leader
+    "p t" '("bb task" . my/bb-run-task))
+#+end_src
+
 ** Jump
 :PROPERTIES:
 :CUSTOM_ID: jump
@@ -1079,7 +1156,7 @@ Built-in =project.el=; no projectile.
 
 * UI
 
-** Fonts
+** Icons
 
 [[https://github.com/rainstormstudio/nerd-icons.el][nerd-icons]] supplies the glyphs for =dashboard= and the completion UIs.
 
@@ -1093,7 +1170,7 @@ The glyphs need the =Symbols Nerd Font Mono= family (the default =nerd-icons-fon
     :demand t)
 #+end_src
 
-** Themes
+** Theme, font and display toggles
 [[https://protesilaos.com/emacs/ef-themes][ef-themes]] with a light/dark pair behind =SPC t T=. =SPC t= collects the display toggles.
 
 Some good font choices for programming...
@@ -1125,7 +1202,7 @@ Some good font choices for programming...
 
 [[https://github.com/emacs-dashboard/dashboard][dashboard]] as the startup buffer on a fresh start only; [[#restore-open-buffers][Restore open buffers]] owns the startup wiring, so this block does none.
 
-Options are set in =:init=, before =dashboard-setup-startup-hook= reads them. [[#fonts][nerd-icons]] alone does not give icons: =dashboard-icon-type= is gated on the two =set-*-icons= flags.
+Options are set in =:init=, before =dashboard-setup-startup-hook= reads them. [[#icons][nerd-icons]] alone does not give icons: =dashboard-icon-type= is gated on the two =set-*-icons= flags.
 
 #+begin_src emacs-lisp
   (use-package dashboard
@@ -1256,6 +1333,7 @@ TAB is indentation only ([[#indentation][Indentation]]), so completion comes fro
 
 
 * Version control
+** Magit
 #+begin_src emacs-lisp
 ;; :demand t (not deferred to :commands): global-git-commit-mode only
 ;; installs its find-file-hook once git-commit.el has loaded, and that
@@ -1390,7 +1468,6 @@ In Clojure and Nix buffers, =, g d= does the same as =SPC g d=.
 
   (use-package dep-source
     :ensure nil
-    :load-path "~/dotfiles/editors/emacs/minimal/lisp"
     :commands dep-source-browse)
 
   (my/leader
@@ -1905,23 +1982,26 @@ With point on an =#include= line, =ff-find-other-file= opens the included header
 The bindings go on both base maps: =c-mode-base-map= covers =c-mode= and =c++-mode=, and =c-ts-base-mode-map= covers =c-ts-mode= and =c++-ts-mode=.
 
 #+begin_src emacs-lisp
-  (defun my/bind-c-other-file (keymap)
-    "Bind the source/header toggle under the local leader in KEYMAP."
+  (defun my/bind-c (keymap)
+    "Bind the C commands under the local leader in KEYMAP."
     (my/local-leader
       :keymaps keymap
       "g"   (cons "goto" (make-sparse-keymap))
       "g a" '("alternate file" . ff-find-other-file)
-      "g A" '("alternate file other window" . ff-find-other-file-other-window)))
+      "g A" '("alternate file other window" . ff-find-other-file-other-window)
+      "g t" '("test/implementation" . ceedling-toggle-test)
+      "t"   (cons "test" (make-sparse-keymap))
+      "t b" '("test this file" . ceedling-test-this-file)
+      "t c" '("clobber and test this file" . ceedling-clobber-and-test-this-file)
+      "t a" '("test all" . ceedling-test-all)
+      "t d" '("test delta" . ceedling-test-delta)
+      "t C" '("clobber" . ceedling-clobber)))
 
-  (use-package cc-mode
-    :ensure nil
-    :config
-    (my/bind-c-other-file 'c-mode-base-map))
+  (with-eval-after-load 'cc-mode
+    (my/bind-c 'c-mode-base-map))
 
-  (use-package c-ts-mode
-    :ensure nil
-    :config
-    (my/bind-c-other-file 'c-ts-base-mode-map))
+  (with-eval-after-load 'c-ts-mode
+    (my/bind-c 'c-ts-base-mode-map))
 #+end_src
 
 *** Ceedling
@@ -1941,33 +2021,12 @@ The bindings go on both base maps: =c-mode-base-map= covers =c-mode= and =c++-mo
 
 =ceedling= itself normally comes from a project's devshell, so it is only on Emacs's =PATH= when Emacs inherits that environment.
 
-The =g= prefix is declared in [[#c-and-c][C and C++]]; re-declaring it here would replace that prefix map and lose =, g a=.
-
 #+begin_src emacs-lisp
   (use-package ceedling
     :ensure nil
-    :load-path "~/dotfiles/editors/emacs/minimal/lisp"
     :commands (ceedling-test-this-file ceedling-clobber-and-test-this-file
                ceedling-test-all ceedling-test-delta ceedling-clobber
                ceedling-toggle-test))
-
-  (defun my/bind-ceedling (keymap)
-    "Bind the Ceedling commands under the local leader in KEYMAP."
-    (my/local-leader
-      :keymaps keymap
-      "t"   (cons "test" (make-sparse-keymap))
-      "t b" '("test this file" . ceedling-test-this-file)
-      "t c" '("clobber and test this file" . ceedling-clobber-and-test-this-file)
-      "t a" '("test all" . ceedling-test-all)
-      "t d" '("test delta" . ceedling-test-delta)
-      "t C" '("clobber" . ceedling-clobber)
-      "g t" '("test/implementation" . ceedling-toggle-test)))
-
-  (with-eval-after-load 'cc-mode
-    (my/bind-ceedling 'c-mode-base-map))
-
-  (with-eval-after-load 'c-ts-mode
-    (my/bind-ceedling 'c-ts-base-mode-map))
 #+end_src
 
 ** Emacs Lisp
@@ -1988,6 +2047,25 @@ The eval, REPL and test keys match the [[#clojure][Clojure]] ones where Emacs ha
     "s s" '("ielm" . ielm)
     "t"   (cons "test" (make-sparse-keymap))
     "t t" '("run ERT tests" . ert))
+#+end_src
+
+** Structural Lisp editing (lispyville)
+
+[[https://github.com/noctuid/lispyville][lispyville]] keeps parentheses balanced under Evil operators, in Emacs Lisp, Clojure and Scheme. In the Lisp modes, =H= and =L= move by sexp instead of to the top and bottom of the window, so =dL= deletes one form and =yL= copies it.
+
+#+begin_src emacs-lisp
+  (use-package lispyville
+    :ensure t
+    :hook ((emacs-lisp-mode clojure-mode lisp-mode scheme-mode) . lispyville-mode)
+    :config
+    (lispyville-set-key-theme
+     '(operators c-w prettify text-objects atom-motions
+       additional additional-insert slurp/barf-lispy commentary))
+    ;; The `additional-movement' theme also takes [ and ], which are
+    ;; evil-collection prefixes, so bind only these two.
+    (evil-define-key 'motion lispyville-mode-map
+      "H" #'lispyville-backward-sexp
+      "L" #'lispyville-forward-sexp))
 #+end_src
 
 ** Clojure
@@ -2076,22 +2154,7 @@ The =g= prefix is declared in [[#remote-repositories-remoto][Remote repositories
     (my/local-leader
       :keymaps 'cider-repl-mode-map
       "s s" '("back to source" . cider-switch-to-last-clojure-buffer)))
-
-  (use-package lispyville
-    :ensure t
-    :hook ((emacs-lisp-mode clojure-mode lisp-mode scheme-mode) . lispyville-mode)
-    :config
-    (lispyville-set-key-theme
-     '(operators c-w prettify text-objects atom-motions
-       additional additional-insert slurp/barf-lispy commentary))
-    ;; The `additional-movement' theme also takes [ and ], which are
-    ;; evil-collection prefixes, so bind only these two.
-    (evil-define-key 'motion lispyville-mode-map
-      "H" #'lispyville-backward-sexp
-      "L" #'lispyville-forward-sexp))
 #+end_src
-
-In the Lisp modes, =H= and =L= move by sexp instead of to the top and bottom of the window, so =dL= deletes one form and =yL= copies it.
 
 *** REPL sessions
 
@@ -2206,56 +2269,6 @@ The rules match the path relative to the project root. The built-in =find-siblin
     "Switch between a component and its Portfolio scene."
     (interactive)
     (my/clojure--find-sibling my/clojure-scene-rules))
-#+end_src
-
-*** Babashka tasks
-
-=my/with-temp-buffer-env= keeps the [[#direnv-envrc][direnv]] environment, which is buffer-local, so that a =bb= or =rg= from the project's dev shell is found.
-
-=SPC p t= runs a task from the nearest =bb.edn= above the file. Each task has its own compilation buffer, so a watch task can continue while another runs.
-
-#+begin_src emacs-lisp
-  (defmacro my/with-temp-buffer-env (&rest body)
-    "Like `with-temp-buffer' for BODY, but with this buffer's process environment."
-    (declare (indent 0))
-    (let ((path (make-symbol "path")) (env (make-symbol "env")))
-      `(let ((,path exec-path) (,env process-environment))
-         (with-temp-buffer
-           (setq-local exec-path ,path
-                       process-environment ,env)
-           ,@body))))
-
-  (defun my/bb-tasks (root)
-    "Return an alist of (TASK . DOC) for the bb.edn in ROOT."
-    (let ((default-directory root))
-      (my/with-temp-buffer-env
-        (unless (eql 0 (process-file "bb" nil t nil "tasks"))
-          (user-error "bb tasks failed: %s" (string-trim (buffer-string))))
-        (goto-char (point-min))
-        (when (re-search-forward "^The following tasks" nil t)
-          (forward-line)
-          (cl-loop while (re-search-forward "^\\([^ \n]+\\)\\(?: +\\(.*\\)\\)?$" nil t)
-                   collect (cons (match-string 1) (or (match-string 2) "")))))))
-
-  (defun my/bb-run-task ()
-    "Choose a Babashka task and run it with `compile' from its bb.edn."
-    (interactive)
-    (let* ((root (or (locate-dominating-file default-directory "bb.edn")
-                     (user-error "No bb.edn above %s" default-directory)))
-           (tasks (or (my/bb-tasks root) (user-error "No tasks in %sbb.edn" root)))
-           (completion-extra-properties
-            (list :annotation-function
-                  (lambda (task) (concat "  " (cdr (assoc task tasks))))))
-           (task (completing-read "bb task: " tasks nil t))
-           (default-directory root)
-           (compilation-buffer-name-function
-            (lambda (_mode) (format "*bb %s: %s*"
-                                    (file-name-nondirectory (directory-file-name root))
-                                    task))))
-      (compile (concat "bb " (shell-quote-argument task)))))
-
-  (my/leader
-    "p t" '("bb task" . my/bb-run-task))
 #+end_src
 
 *** Nexus signatures
