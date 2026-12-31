@@ -6,7 +6,7 @@
 
 * Intent
 
-Find ideas in the latest [[https://github.com/corgi-emacs/corgi][Corgi]] that are worth adapting for [[file:../../editors/emacs/minimal/config.org][the minimal config]], before =editors/emacs/corgi= is removed. Reviewed: =corgi= at =555150c= (14 Sep 2026) and =corgi-packages= at =999ff24= (12 Oct 2026). The fix and Priorities 1 and 2 are applied; =config.org= is the authority for that code. The Priority 3 items are proposals.
+Find ideas in the latest [[https://github.com/corgi-emacs/corgi][Corgi]] that are worth adapting for [[file:../../editors/emacs/minimal/config.org][the minimal config]], before =editors/emacs/corgi= is removed. Reviewed: =corgi= at =555150c= (14 Sep 2026) and =corgi-packages= at =999ff24= (12 Oct 2026). The fix and Priorities 1 and 2 are applied; =config.org= is the authority for that code. From Priority 3, =string-edit-at-point=, =pixel-scroll-precision-mode= and =rainbow-delimiters= are applied too; the other two are not adopted.
 
 * Summary
 

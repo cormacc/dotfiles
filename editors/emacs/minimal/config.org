@@ -146,6 +146,8 @@ Deleted files go to the trash: the macOS build has a native function for it, and
 
 (column-number-mode 1)
 (global-hl-line-mode 1)
+;; No `display-graphic-p' guard: it is nil while a daemon starts.
+(pixel-scroll-precision-mode 1)
 (global-so-long-mode 1)
 (delete-selection-mode 1)
 (minibuffer-depth-indicate-mode 1)
@@ -436,6 +438,18 @@ The next launch starts fresh; use \\[restart-emacs] to come back to this one."
   "; ;" '("comment dwim" . comment-dwim))
 #+end_src
 
+=SPC x s= opens the string at point in its own buffer without the escapes, for docstrings and embedded JSON. =C-c C-c= puts it back with the escapes, and =C-c C-k= cancels. The command comes from [[https://github.com/magnars/string-edit.el][string-edit-at-point]]; the built-in =string-edit= library does not have it.
+
+#+begin_src emacs-lisp
+  (use-package string-edit-at-point
+    :ensure t
+    :commands string-edit-at-point)
+
+  (my/leader
+    "x"   (cons "text" (make-sparse-keymap))
+    "x s" '("edit string" . string-edit-at-point))
+#+end_src
+
 ** Undo history
 :PROPERTIES:
 :CUSTOM_ID: undo-history
@@ -634,6 +648,14 @@ We want to auto-insert matching parens by default.
 ;; Toggle electric pairs on / off (on by default)
 (my/leader
   "t p" '("electric pairs" . electric-pair-local-mode))
+#+end_src
+
+[[https://github.com/Fanael/rainbow-delimiters][rainbow-delimiters]] colours brackets by depth. The colours come from the theme.
+
+#+begin_src emacs-lisp
+  (use-package rainbow-delimiters
+    :ensure t
+    :hook ((prog-mode cider-repl-mode) . rainbow-delimiters-mode))
 #+end_src
 
 * Layout and file management
