@@ -14,7 +14,12 @@ let
     (epkgs: [ epkgs.vterm ]);
 
   #Use xdg-config layout for spacemacs
-  sessionVariables.SPACEMACSDIR = "${config.xdg.configHome}/spacemacs";
+  sessionVariables = {
+    SPACEMACSDIR = "${config.xdg.configHome}/spacemacs";
+    # Its org and plantuml layers read the jar; the primary config runs the
+    # `plantuml` command instead.
+    PLANTUML_JAR = "${pkgs.plantuml}/lib/plantuml.jar";
+  };
 in {
   #User environment
   home.sessionVariables = sessionVariables;
@@ -32,7 +37,7 @@ in {
   };
   # Editable in place, so an edit needs no Home Manager switch.
   home.file."${config.xdg.configHome}/spacemacs".source = config.lib.file.mkOutOfStoreSymlink
-    "${config.home.homeDirectory}/dotfiles/editors/emacs/spacemacs";
+    "${config.home.homeDirectory}/dotfiles/editors/spacemacs";
 
   home.shellAliases.spacemacs = "${spacemacsEmacs}/bin/emacs --init-dir ${config.xdg.configHome}/emacs-spacemacs";
 }

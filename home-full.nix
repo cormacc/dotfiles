@@ -8,7 +8,7 @@
     ./desktop/llm-desktop.nix
     ./desktop/office.nix
     ./dev/zeal.nix
-    ./editors/emacs/spacemacs.nix
+    ./editors/spacemacs/spacemacs.nix
     ./nmd/maestral.nix
   ];
 }

@@ -156,7 +156,7 @@ This function should only modify configuration layer settings."
      csv
      (markdown :variables markdown-live-preview-engine 'vmd)
      pdf
-     ;; Now setting PLANTUML_JAR_PATH in emacs.nix
+     ;; PLANTUML_JAR is set in spacemacs.nix
      (plantuml :variables
                plantuml-jar-path (getenv "PLANTUML_JAR")
                org-plantuml-jar-path (getenv "PLANTUML_JAR")

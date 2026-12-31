@@ -9,7 +9,7 @@
     # Spacemacs is incompatible with Emacs 31.1; every other config (and PATH
     # `emacs`) tracks the main nixpkgs input. A rev-pinned URL is immutable, so
     # `nix flake update` cannot move it -- bump deliberately if Spacemacs is
-    # ever ported. Consumed only by editors/emacs/spacemacs.nix.
+    # ever ported. Consumed only by editors/spacemacs/spacemacs.nix.
     nixpkgs-spacemacs.url = "github:nixos/nixpkgs/ac6b2166e7a9375683b8e98f860f273222337b16";
 
     home-manager = {

@@ -3,7 +3,7 @@
  {test-emacs
   {:doc "Run the ERT tests of the Emacs config modules"
    :requires ([babashka.fs :as fs])
-   :task (let [dir "editors/emacs/minimal"]
+   :task (let [dir "editors/emacs"]
            (apply shell "emacs" "--batch" "-Q"
                   "-L" (str dir "/lisp")
                   ;; Elpaca's build of the one package that a module needs.

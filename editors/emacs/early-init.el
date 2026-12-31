@@ -1,4 +1,4 @@
-;;; early-init.el --- Pre-frame setup for the minimal config -*- lexical-binding: t; -*-
+;;; early-init.el --- Pre-frame setup for the literate config -*- lexical-binding: t; -*-
 
 ;;; Commentary:
 

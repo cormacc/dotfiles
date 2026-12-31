@@ -20,17 +20,7 @@ let
         '';
       }
     else pkgs.mermaid-cli;
-
-  commonSessionVariables = {
-    #emacs/org need to find plantuml jar rather than binary
-    PLANTUML_JAR = "${pkgs.plantuml}/lib/plantuml.jar";
-  };
 in {
-  #User environment
-  home.sessionVariables = commonSessionVariables;
-  #... and environment.d for gdm, kdm etc. that don't source user profile
-  systemd.user.sessionVariables = lib.mkIf pkgs.stdenv.hostPlatform.isLinux commonSessionVariables;
-
   programs.pandoc.enable = true;
   programs.texlive.enable = true;
 
@@ -100,14 +90,14 @@ in {
     extraPackages = (epkgs: [ epkgs.vterm ]);
   };
 
-  # Minimal literate config -- the *default* configuration, so bare `emacs`
+  # Literate config -- the *default* configuration, so bare `emacs`
   # (and `emacsclient --alternate-editor=`) picks it up through the normal XDG
   # startup search, with no alias and no --init-dir.
   #
   # Out-of-store links to single files: the three sources are editable in place
   # and the containing directory stays writable, so elpaca clones, the tangled
   # config.el, and eln caches live in ~/.config/emacs, not in the repo.
-  xdg.configFile."emacs/early-init.el".source = emacsDotfile "minimal/early-init.el";
-  xdg.configFile."emacs/init.el".source = emacsDotfile "minimal/init.el";
-  xdg.configFile."emacs/config.org".source = emacsDotfile "minimal/config.org";
+  xdg.configFile."emacs/early-init.el".source = emacsDotfile "early-init.el";
+  xdg.configFile."emacs/init.el".source = emacsDotfile "init.el";
+  xdg.configFile."emacs/config.org".source = emacsDotfile "config.org";
 }

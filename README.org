@@ -109,7 +109,7 @@ home-core.nix  ->  shell/shell.nix
 home-core-linux.nix
       ^
 home.nix (Linux workstation, adds:)
-      |-- editors/editors.nix    (emacs config: minimal)
+      |-- editors/editors.nix    (primary emacs config, neovim)
       |-- dev/dev.nix            (dev tooling, clojure)
       |-- dev/dev-linux.nix
       |-- desktop/{web,spelling}.nix
@@ -126,7 +126,7 @@ home-full.nix (full profile only, adds:)
       |-- desktop/llm-desktop.nix (Claude and Codex desktop apps)
       |-- desktop/office.nix     (LibreOffice, GIMP, Krita, simple-scan)
       |-- dev/zeal.nix
-      |-- editors/emacs/spacemacs.nix
+      |-- editors/spacemacs/spacemacs.nix
       \-- nmd/maestral.nix       (Dropbox client)
 
 home-darwin.nix  ->  home-core.nix  (macOS, adds: editors, dev, agents)
@@ -147,7 +147,7 @@ See [[#set-git-name-and-e-mail][Set Git name and e-mail]] for the actual =export
 |------+---------|
 | =hosts/= | Per-host =hardware-configuration.nix= and NixOS overrides |
 | =shell/= | Shell config (fish, zsh, bash), direnv, babashka scripts |
-| =editors/= | Editor configs (emacs: minimal / spacemacs) |
+| =editors/= | Editor configs (=emacs/=: the primary config; =spacemacs/=: legacy, on a pinned Emacs) |
 | =dev/= | Development tooling (clojure, linux-specific dev) |
 | =desktop/= | Desktop app modules (web, spelling, office, LLM desktop apps, audio, entertainment) |
 | =wayland/= | Wayland compositor configs (sway, hyprland, niri), kanshi output profiles, Noctalia shell settings, foot |
@@ -464,13 +464,13 @@ Defined in [[./home-core.nix]] and, for =hms= / =hmb= (Linux only), [[./home-cor
 | =drs= | =sudo -E darwin-rebuild switch --flake '/Users/cormacc/dotfiles#Cormacs-MacBook-Air' --impure= |
 
 *** Emacs aliases
-Defined in [[./editors/emacs/emacs.nix]], and in [[./editors/emacs/spacemacs.nix]] for Spacemacs (=full= profile only). The literate minimal config is the default: bare =emacs= finds it at =~/.config/emacs= through the normal XDG startup search, with no alias and no =--init-dir=. Spacemacs is launched with its own =--init-dir=, so the two coexist without touching each other's state:
+Defined in [[./editors/emacs/emacs.nix]], and in [[./editors/spacemacs/spacemacs.nix]] for Spacemacs (=full= profile only). The literate config is the default: bare =emacs= finds it at =~/.config/emacs= through the normal XDG startup search, with no alias and no =--init-dir=. Spacemacs is launched with its own =--init-dir=, so the two coexist without touching each other's state:
 | Command | Config | Init directory | Emacs |
 |---------+--------+----------------+-------|
-| =emacs= | minimal (literate, evil + elpaca) -- the default | =~/.config/emacs= | nixpkgs (31.x) |
+| =emacs= | literate, evil + elpaca -- the default | =~/.config/emacs= | nixpkgs (31.x) |
 | =spacemacs= | spacemacs | =~/.config/emacs-spacemacs= | pinned 30.2 |
 
-PATH =emacs= tracks the main =nixpkgs= input. Only Spacemacs is pinned: it does not run on Emacs 31.1, so the =spacemacs= alias launches a 30.2 build supplied by the rev-pinned =nixpkgs-spacemacs= flake input (=ac6b216=, nixpkgs @ 2026-08-25). That input is consumed only by [[./editors/emacs/spacemacs.nix]]; a rev-pinned URL is immutable, so =nix flake update= cannot move it. The minimal config's sources live in [[./editors/emacs/minimal/]] and are symlinked out of store to =~/.config/emacs/=, so edits take effect on the next =emacs= launch with no Home Manager switch.
+PATH =emacs= tracks the main =nixpkgs= input. Only Spacemacs is pinned: it does not run on Emacs 31.1, so the =spacemacs= alias launches a 30.2 build supplied by the rev-pinned =nixpkgs-spacemacs= flake input (=ac6b216=, nixpkgs @ 2026-08-25). That input is consumed only by [[./editors/spacemacs/spacemacs.nix]]; a rev-pinned URL is immutable, so =nix flake update= cannot move it. The default config's sources live in [[./editors/emacs/]] and are symlinked out of store to =~/.config/emacs/=, so edits take effect on the next =emacs= launch with no Home Manager switch.
 
 There is no Emacs daemon unit (=services.emacs= is not enabled). =nixos-workstation.nix= therefore sets =EDITOR=/=VISUAL= to =emacsclient --alternate-editor= ...=, so the first =$EDITOR=/=$VISUAL= invocation of a session starts a daemon on the default config instead of failing. Git resolves its editor as =GIT_EDITOR= -> =core.editor= -> =VISUAL= -> =EDITOR=, so =git commit= runs =VISUAL=, not =EDITOR=; =VISUAL= carries no =-n= (=--no-wait=) for exactly this reason -- =emacsclient= must wait for the commit buffer to be edited and finished, or git reads back an unmodified, empty =COMMIT_EDITMSG= and aborts the commit.
 

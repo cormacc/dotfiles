@@ -1,4 +1,4 @@
-;;; init.el --- Bootstrap for the minimal literate config -*- lexical-binding: t; -*-
+;;; init.el --- Bootstrap for the literate config -*- lexical-binding: t; -*-
 
 ;;; Commentary:
 

@@ -1,11 +1,11 @@
-#+TITLE: Minimal Emacs configuration
+#+TITLE: Emacs configuration
 #+AUTHOR: Cormac Cannon
 #+PROPERTY: header-args:emacs-lisp :results silent
 #+STARTUP: showall
 
 A literate, Evil-based Emacs configuration, small enough to read end to end.
 
-=init.el= tangles this file to =config.el= inside =~/.config/emacs=. The sources live in =dotfiles/editors/emacs/minimal/= and are symlinked out of the store, so an edit here takes effect on the next =emacs= launch.
+=init.el= tangles this file to =config.el= inside =~/.config/emacs=. The sources live in =dotfiles/editors/emacs/= and are symlinked out of the store, so an edit here takes effect on the next =emacs= launch.
 
 
 * Table of Contents                                       :TOC_3:

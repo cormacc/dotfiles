@@ -6,7 +6,7 @@
 
 * Intent
 
-Find parts of [[https://github.com/magnars/emacsd-reboot][magnars/emacsd-reboot]] (commit =1124809=, 16 Dec 2026) that are worth adapting for [[file:../../editors/emacs/minimal/config.org][the minimal config]], with Evil bindings and without macOS assumptions. The two fixes and Priorities 1 to 3 are applied to the config, with =git-link= as the forge-link package; =config.org= is the authority for that code. The three ideas at the end of Priority 3 are still open.
+Find parts of [[https://github.com/magnars/emacsd-reboot][magnars/emacsd-reboot]] (commit =1124809=, 16 Dec 2026) that are worth adapting for [[file:../../editors/emacs/config.org][the minimal config]], with Evil bindings and without macOS assumptions. The two fixes and Priorities 1 to 3 are applied to the config, with =git-link= as the forge-link package; =config.org= is the authority for that code. The three ideas at the end of Priority 3 are still open.
 
 * Summary
 
@@ -27,7 +27,7 @@ The repository is shared by a team that works on a Clojure system with Nexus and
 
 ** Licence
 
-The repository has no licence file, and this repository is public. Do not copy its code verbatim without permission. The snippets below are new code that uses the same ideas. =settings/multifiles.el= is the exception: its header says GPL 3 or later. The [[file:../../editors/emacs/minimal/config.org::*Optimisation][Optimisation]] block already embeds =fast-startup.el= from this repository, so ask Magnar about that block too, or rewrite it.
+The repository has no licence file, and this repository is public. Do not copy its code verbatim without permission. The snippets below are new code that uses the same ideas. =settings/multifiles.el= is the exception: its header says GPL 3 or later. The [[file:../../editors/emacs/config.org::*Optimisation][Optimisation]] block already embeds =fast-startup.el= from this repository, so ask Magnar about that block too, or rewrite it.
 
 ** What was tested
 
@@ -155,7 +155,7 @@ Emacs has a built-in =find-sibling-file=, but its rules match the first =/src/= 
 
 ** Babashka tasks
 
-He parses =bb tasks= and runs the choice in a shell buffer with its own keys for repeat and quit. With =compile=, we get those from =compilation-mode= (=g r= under evil-collection), and [[file:../../editors/emacs/minimal/config.org::*Side windows and popups][the side-window rules]] put the output in the bottom panel. The nearest =bb.edn= above the file is used. Task documentation appears beside each candidate, and each task has its own buffer, so a watch task can continue while you run another.
+He parses =bb tasks= and runs the choice in a shell buffer with its own keys for repeat and quit. With =compile=, we get those from =compilation-mode= (=g r= under evil-collection), and [[file:../../editors/emacs/config.org::*Side windows and popups][the side-window rules]] put the output in the bottom panel. The nearest =bb.edn= above the file is used. Task documentation appears beside each candidate, and each task has its own buffer, so a watch task can continue while you run another.
 
 #+BEGIN_SRC emacs-lisp :tangle no
 (defun my/bb-tasks (root)
@@ -335,7 +335,7 @@ The marker is a comment after the opening, as in `(comment ;; s-:'."
 
 ** Defaults
 
-This closes the "review magnars' defaults" TODO in [[file:../../editors/emacs/minimal/config.org::*Defaults][Defaults]].
+This closes the "review magnars' defaults" TODO in [[file:../../editors/emacs/config.org::*Defaults][Defaults]].
 
 #+BEGIN_SRC emacs-lisp :tangle no
 (setq delete-by-moving-to-trash t
