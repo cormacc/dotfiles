@@ -2041,8 +2041,8 @@ The =g= prefix is declared in [[#remote-repositories-remoto][Remote repositories
       "e p" '("pprint last sexp" . cider-pprint-eval-last-sexp)
       "e i" '("inspect last sexp" . cider-inspect-last-sexp)
       "e y" '("copy last result" . cider-kill-last-result)
-      "g t" '("test/implementation" . my/clojure-toggle-test)
-      "g s" '("scene/component" . my/clojure-toggle-scene)
+      "g t" '("test/implementation" . clojure-sibling-toggle-test)
+      "g s" '("scene/component" . clojure-sibling-toggle-scene)
       "s"   (cons "repl" (make-sparse-keymap))
       "s s" '("switch to repl" . cider-switch-to-repl-buffer)
       "s d" '("run dev form" . my/clojure-run-dev-form)
@@ -2154,55 +2154,12 @@ In Evil normal state, point is on the closing parenthesis, not after it. evil-co
 
 *** Source, test and scene
 
-=, g t= switches between a source file and its test, as in the C buffers, and =, g s= between a component and its Portfolio scene. Scenes can be under =portfolio/= or =portfolio/src/=. If no sibling exists, the command offers to create one.
-
-The rules match the path relative to the project root. The built-in =find-sibling-file= matches the absolute path, so a checkout below a directory named =src= can match in the wrong place.
+=, g t= switches between a source file and its test, as in the C buffers, and =, g s= between a component and its Portfolio scene. Scenes can be under =portfolio/= or =portfolio/src/=. If no sibling exists, the command offers to create one. =lisp/clojure-sibling.el= holds the rules, and the reason not to use the built-in =find-sibling-file=.
 
 #+begin_src emacs-lisp
-  (defvar my/clojure-test-rules
-    '(("/src/\\(.+\\)\\.clj[cs]?\\'"
-       "/test/\\1_test.clj" "/test/\\1_test.cljc" "/test/\\1_test.cljs")
-      ("/test/\\(.+\\)_test\\.clj[cs]?\\'"
-       "/src/\\1.clj" "/src/\\1.cljc" "/src/\\1.cljs"))
-    "Source and test pairs, in `find-sibling-rules' form.")
-
-  (defvar my/clojure-scene-rules
-    '(("/portfolio/\\(?:src/\\)?\\(.+\\)_scenes\\.clj[cs]\\'"
-       "/src/\\1.cljc" "/src/\\1.cljs")
-      ("/src/\\(.+\\)\\.clj[cs]\\'"
-       "/portfolio/\\1_scenes.cljs" "/portfolio/\\1_scenes.cljc"
-       "/portfolio/src/\\1_scenes.cljs" "/portfolio/src/\\1_scenes.cljc"))
-    "Component and Portfolio scene pairs, in `find-sibling-rules' form.")
-
-  (defun my/clojure--find-sibling (rules)
-    "Visit the sibling of this file under RULES, matched below the project root."
-    (let* ((root (expand-file-name (project-root (project-current t))))
-           (file (concat "/" (file-relative-name buffer-file-name root)))
-           (candidates
-            (seq-mapcat
-             (pcase-lambda (`(,match . ,expansions))
-               (when (string-match match file)
-                 (mapcar (lambda (e)
-                           (concat (directory-file-name root)
-                                   (replace-match e t nil file)))
-                         expansions)))
-             rules))
-           (found (seq-filter #'file-exists-p candidates)))
-      (cond ((cdr found) (find-file (completing-read "Sibling: " found nil t)))
-            (found (find-file (car found)))
-            (candidates (find-file (read-file-name "Create sibling: " nil nil nil
-                                                   (car candidates))))
-            (t (user-error "No sibling rule matches %s" file)))))
-
-  (defun my/clojure-toggle-test ()
-    "Switch between a source file and its test."
-    (interactive)
-    (my/clojure--find-sibling my/clojure-test-rules))
-
-  (defun my/clojure-toggle-scene ()
-    "Switch between a component and its Portfolio scene."
-    (interactive)
-    (my/clojure--find-sibling my/clojure-scene-rules))
+  (use-package clojure-sibling
+    :ensure nil
+    :commands (clojure-sibling-toggle-test clojure-sibling-toggle-scene))
 #+end_src
 
 *** Nexus signatures
