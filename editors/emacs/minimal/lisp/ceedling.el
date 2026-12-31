@@ -81,17 +81,21 @@ and `test_Button.c' all give \"Button\"."
   (string-remove-prefix ceedling-test-file-prefix
                         (file-name-base buffer-file-name)))
 
+(defun ceedling--module-target ()
+  "Return the shell-quoted Ceedling test target for the current module."
+  (shell-quote-argument (concat "test:" (ceedling--module-name))))
+
 ;;;###autoload
 (defun ceedling-test-this-file ()
   "Run the Ceedling tests for the current module."
   (interactive)
-  (ceedling--run (format "test:%s" (ceedling--module-name))))
+  (ceedling--run (ceedling--module-target)))
 
 ;;;###autoload
 (defun ceedling-clobber-and-test-this-file ()
   "Clobber the build, then run the Ceedling tests for the current module."
   (interactive)
-  (ceedling--run (format "clobber test:%s" (ceedling--module-name))))
+  (ceedling--run (concat "clobber " (ceedling--module-target))))
 
 ;;;###autoload
 (defun ceedling-test-all ()

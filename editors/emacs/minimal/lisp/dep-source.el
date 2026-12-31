@@ -23,7 +23,7 @@
 ;; - a forge URL, with an optional git+ prefix and ?ref= or ?rev= query,
 ;;   as Nix flake inputs write it;
 ;; - a Nix flake reference github:OWNER/REPO[/REF];
-;; - a github input node in flake.lock;
+;; - an input node in flake.lock, at its locked revision;
 ;; - a deps.edn or bb.edn coordinate with :git/url, :git/tag, :git/sha;
 ;; - a deps.edn lib named io.github.OWNER/REPO or com.github.OWNER/REPO,
 ;;   which tools.deps resolves to that GitHub repository;
@@ -122,25 +122,38 @@ or tag= query in URL takes the place of REF."
    ((string-match-p (rx bos (? "git+") (or "http" "ssh://" "git://" "git@")) token)
     (dep-source--from-url token))))
 
+(defun dep-source--flake-node-name ()
+  "Return the name of the flake.lock node at point, or nil.
+Point can be anywhere in the node, or on the line that starts it."
+  (save-excursion
+    ;; On the name itself, move into the object that it introduces.
+    (when (= 2 (length (nth 9 (syntax-ppss))))
+      (goto-char (line-end-position)))
+    ;; The enclosing objects, outermost first: root, "nodes", the node.
+    (pcase (nth 9 (syntax-ppss))
+      (`(,_ ,nodes ,node . ,_)
+       (cl-flet ((key (position)
+                   (goto-char position)
+                   (and (looking-back "\"\\([^\"]+\\)\"[ \t]*:[ \t]*"
+                                      (line-beginning-position))
+                        (match-string-no-properties 1))))
+         (and (equal (key nodes) "nodes") (key node)))))))
+
 (defun dep-source--from-flake-lock ()
   "Return the `remoto-browse' input for the flake.lock node at point."
-  (when (equal (file-name-nondirectory (or buffer-file-name "")) "flake.lock")
-    (save-excursion
-      (ignore-errors
-        ;; Climb to the innermost object that names a repository: point can
-        ;; be inside its "locked" or "original" object.
-        (cl-loop
-         repeat 4
-         do (backward-up-list 1 t t)
-         for text = (buffer-substring-no-properties
-                     (point) (save-excursion (forward-sexp) (point)))
-         for field = (lambda (key)
-                       (and (string-match (format "\"%s\": *\"\\([^\"]+\\)\"" key) text)
-                            (match-string 1 text)))
-         when (and (equal (funcall field "type") "github")
-                   (funcall field "owner") (funcall field "repo"))
-         return (dep-source--input "/gh:" (funcall field "owner") (funcall field "repo")
-                                   (or (funcall field "rev") (funcall field "ref"))))))))
+  (when-let* (((equal (file-name-nondirectory (or buffer-file-name "")) "flake.lock"))
+              (name (dep-source--flake-node-name))
+              (lock (save-excursion
+                      (goto-char (point-min))
+                      (json-parse-buffer :object-type 'alist)))
+              (locked (let-alist lock
+                        (alist-get 'locked (alist-get (intern name) .nodes)))))
+    (let-alist locked
+      (or (if (equal .type "github")
+              (and (member .host '(nil "github.com"))
+                   (dep-source--input "/gh:" .owner .repo .rev))
+            (and .url (dep-source--from-url .url .rev)))
+          (user-error "No remoto forge for flake input %s" name)))))
 
 ;;;; Clojure
 
@@ -236,9 +249,12 @@ in deps.edn, or of the version string in a project.clj vector."
         (user-error "%s is a local dependency" lib))
        (git-url (or (dep-source--from-url git-url ref)
                     (user-error "No remoto forge for %s" git-url)))
-       ((string-match (rx bos (or "io" "com") ".github." (group (+ (not (any "/"))))
-                          "/" (group (+ anything)) eos)
-                      lib)
+       ;; With a Maven version, the name is only a Maven group.
+       ((and (string-prefix-p "{" coord)
+             (not (dep-source--edn-string ":mvn/version" coord))
+             (string-match (rx bos (or "io" "com") ".github." (group (+ (not (any "/"))))
+                               "/" (group (+ anything)) eos)
+                           lib))
         (dep-source--input "/gh:" (match-string 1 lib) (match-string 2 lib) ref))
        (t
         (let ((version (or (dep-source--edn-string ":mvn/version" coord)

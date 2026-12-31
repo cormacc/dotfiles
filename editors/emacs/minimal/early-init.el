@@ -31,7 +31,6 @@
       tool-bar-mode nil
       scroll-bar-mode nil
       inhibit-startup-screen t
-      inhibit-startup-echo-area-message (user-login-name)
       initial-scratch-message nil
       frame-inhibit-implied-resize t
       frame-resize-pixelwise t

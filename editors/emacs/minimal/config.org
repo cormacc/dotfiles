@@ -225,35 +225,26 @@ Start the Emacs server in every interactive session, so =emacsclient= (shell =$E
 
 ** Optimisation
 
-Embedded from [[https://github.com/magnars/emacsd-reboot/blob/main/settings/fast-startup.el][magnars/emacsd-reboot]].
-
 =early-init.el= owns the garbage collection threshold, so this block does not set it.
 
-One local change: the idle-timer reset *merges* the saved handlers back in rather than overwriting. Session restore runs on =elpaca-after-init-hook=, inside the 5 s window, and can load packages that register a handler (=jarchive= via a restored Clojure buffer, see [[#eglot][eglot]]); a plain ~setq~ would silently drop those.
+Each =load= and =require= searches =file-name-handler-alist=, so it is empty while this file loads. The handlers come back at the start of =after-init-hook=: before Emacs opens files from the command line, and before [[#restore-open-buffers][Restore open buffers]] reads the desktop. Without them, a =.gz= or =.gpg= file opens as raw bytes and stays that way. The restore merges, so that a handler which a package registered in the meantime is kept.
 
 #+begin_src emacs-lisp
+  (defvar my/startup-file-name-handlers file-name-handler-alist
+    "Handlers that are out of use while the config loads.")
+  (setq file-name-handler-alist nil)
 
-;; Set file-name-handler-alist
-(setq file-name-handler-alist-original file-name-handler-alist)
-(setq file-name-handler-alist nil)
+  (defun my/restore-file-name-handlers ()
+    "Merge `my/startup-file-name-handlers' back into `file-name-handler-alist'."
+    (setq file-name-handler-alist
+          (delete-dups (append file-name-handler-alist
+                               my/startup-file-name-handlers))))
+  (add-hook 'after-init-hook #'my/restore-file-name-handlers -100)
 
-;; Keep tabs on startup time
-(add-hook 'emacs-startup-hook
-          (lambda ()
-            (message "Emacs ready in %s with %d garbage collections."
-                     (format "%.2f seconds"
-                             (float-time
-                              (time-subtract after-init-time before-init-time)))
-                     gcs-done)))
-
-;; Restore the handlers once startup has completed
-(run-with-idle-timer
-   5 nil
-   (lambda ()
-     (setq file-name-handler-alist
-           (delete-dups (append file-name-handler-alist
-                                file-name-handler-alist-original)))
-     (makunbound 'file-name-handler-alist-original)))
+  (add-hook 'emacs-startup-hook
+            (lambda ()
+              (message "Emacs ready in %s with %d garbage collections."
+                       (emacs-init-time "%.2f seconds") gcs-done)))
 #+end_src
 
 ** Restore open buffers
@@ -263,6 +254,8 @@ One local change: the idle-timer reset *merges* the saved handlers back in rathe
 The built-in path does not work here: =desktop.el= calls =desktop-read= from =after-init-hook=, which is where =init.el= runs =elpaca-process-queues=, so buffers needing an Elpaca package would restore into =fundamental-mode=. Restore on =elpaca-after-init-hook= instead. The built-in entry is guarded by ~(when desktop-save-mode ...)~, so the mode must *not* be on at load time or the desktop is read twice; only =my/restore-session= enables it.
 
 =desktop-save= is t so a restart never asks. =desktop-load-locked-desktop= is ='check-pid=: a clean restart releases the lock, so this only applies after a crash (stale PID, load silently) or with a second live Emacs on the same directory (refuse). The default ='ask= prompts after every crash and, via ~(unless (daemonp) (y-or-n-p ...))~, silently refuses under a daemon. ='check-pid= is only unsafe on a remote =desktop-dirname=; =var/desktop/= is local.
+
+=desktop-auto-save= writes only a desktop that this Emacs owns, and only =desktop-read= or a save claims the lock. A fresh start does neither, so =my/restore-session= claims it; otherwise a crash would lose the session. A second Emacs that finds the lock held by a live one turns the mode off, and leaves the session to its owner.
 
 The dashboard covers a fresh start. =my/desktop-available-p= is snapshotted at load time, before anything can write a desktop file, and [[#landing-page][Landing page]] does no startup wiring of its own; otherwise =dashboard-setup-startup-hook= would put =dashboard-initialize= on =emacs-startup-hook= and leave a =*dashboard*= buffer behind a restored layout.
 
@@ -291,9 +284,14 @@ activated, so restored buffers get their real major modes."
     (desktop-save-mode 1)
     (if my/desktop-available-p
         (desktop-read)
+      (let ((owner (desktop-owner)))
+        (unless (and owner (desktop--emacs-pid-running-p owner))
+          (desktop-claim-lock)))
       (dashboard-setup-startup-hook)
       (dashboard-insert-startupify-lists)
-      (dashboard-initialize)))
+      (dashboard-initialize))
+    (unless (eq (emacs-pid) (desktop-owner))
+      (desktop-save-mode 0)))
 
   (add-hook 'elpaca-after-init-hook #'my/restore-session)
 #+end_src
@@ -368,13 +366,13 @@ Labels use which-key's keymap-based replacement, not general's =:which-key= keyw
 (elpaca-wait)
 
 (general-create-definer my/leader
-      :states '(normal visual motion emacs)
+      :states '(normal visual motion insert emacs)
       :keymaps 'override
       :prefix "SPC"
       :global-prefix "C-SPC")
 
 (general-create-definer my/local-leader
-      :states '(normal visual)
+      :states '(normal visual insert)
       :prefix ","
       :global-prefix "C-,")
 
@@ -412,20 +410,28 @@ Labels use which-key's keymap-based replacement, not general's =:which-key= keyw
 :PROPERTIES:
 :CUSTOM_ID: session
 :END:
-Order inside =my/quit-emacs= is load-bearing. =desktop-save-mode= goes off first, which makes the =desktop-kill= entry on =kill-emacs-query-functions= a no-op; only then is the file removed. The other way round hits ~(unless desktop-dirname (read-directory-name ...))~ in =desktop-kill= and turns quitting into a prompt. The file is deleted directly rather than with =desktop-remove=, which nulls =desktop-dirname= and would leave =desktop--on-kill= resolving the lock name against nothing.
+=SPC q q= discards the session only when Emacs really exits. In an =emacsclient= frame it closes the frame, and the daemon keeps its session. The file is deleted from =kill-emacs-hook=, which runs after the last question, so a cancelled quit changes nothing. =desktop-save-mode= is off for the attempt only: that makes =desktop-kill= skip the save but still release the lock. An Emacs that does not own the desktop does not delete it.
 
 An unclean exit still leaves a desktop behind; only a deliberate quit discards the session.
 
 #+begin_src emacs-lisp
   (defun my/quit-emacs ()
     "Quit Emacs, discarding the saved session.
-The next launch starts fresh; use \\[restart-emacs] to come back to this one."
+In an `emacsclient' frame, close only that client.  The next launch
+starts fresh; use \\[restart-emacs] to come back to this session."
     (interactive)
-    (desktop-save-mode 0)
-    (let ((file (desktop-full-file-name)))
-      (desktop-release-lock)
-      (when (file-exists-p file) (delete-file file)))
-    (save-buffers-kill-terminal))
+    (if (frame-parameter nil 'client)
+        (save-buffers-kill-terminal)
+      (let* ((desktop-save-mode nil)
+             (file (and desktop-dirname
+                        (eq (emacs-pid) (desktop-owner))
+                        (desktop-full-file-name)))
+             (discard (lambda ()
+                        (when (and file (file-exists-p file))
+                          (delete-file file)))))
+        (add-hook 'kill-emacs-hook discard)
+        (unwind-protect (save-buffers-kill-emacs)
+          (remove-hook 'kill-emacs-hook discard)))))
 
   (my/leader
     "q q" '("quit emacs" . my/quit-emacs)
@@ -524,7 +530,7 @@ The selection is a live region, so it feeds the next two sections: =SPC s e= tak
 
 [[https://github.com/victorhge/iedit][iedit]] edits every occurrence of a symbol at once, and [[https://github.com/syl20bnr/evil-iedit-state][evil-iedit-state]] wraps it in the two Evil states Spacemacs uses, so =SPC s e= works as it does there.
 
-What starts: from visual state the selection is the occurrence; from normal state it is the thing at point (=iedit-default-occurrence= --- symbol, word, url, email or markup tag); =C-u SPC s e= recovers the occurrence from the last iedit in this buffer, =C-u C-u SPC s e= the last one in any buffer; =M-0 SPC s e= limits the match to the current function.
+What starts: from visual state the selection is the occurrence; from normal state it is the thing at point (=iedit-default-occurrence= --- symbol, word, url, email or markup tag); a prefix argument of =C-u= recovers the occurrence from the last iedit in this buffer, and =C-u C-u= the last one in any buffer (in normal state =C-u= scrolls, so use =C-u C-SPC s e= from insert state); =M-0 SPC s e= limits the match to the current function.
 
 =iedit state= inherits normal state, so ordinary motions still work. On top: =n= / =N= next and previous occurrence, =gg= / =G= first and last, =0= / =$= start and end of the occurrence, =TAB= toggle the occurrence at point, =D= delete the occurrences, =S= delete them and enter =iedit-insert state=, =p= replace them with the last yank, =F= / =L= restrict the scope to the function or the line, =J= / =K= grow it one line down or up, =#= number the occurrences, =V= hide the lines with no occurrence, =U= up-case and =C-S-u= down-case. =ESC= or =C-g= leaves; from =iedit-insert state=, =ESC= returns to =iedit state= and =C-g= goes straight to normal state.
 
@@ -583,14 +589,16 @@ Evil *operators* are the part that does not carry over, because =mc/cursor-speci
                mc/keyboard-quit)
     :init
     (setq mc/always-run-for-all t)
-    :config
-    ;; RET types a newline at every cursor; C-g ends the session.
-    (keymap-unset mc/keymap "<return>" t)
-    ;; Commands that open a UI, and so must not run once per cursor.
-    (dolist (cmd '(consult-line consult-buffer consult-ripgrep consult-recent-file
-                   embark-act magit-status project-find-file project-switch-project
-                   eca eca-chat-toggle-window my/quit-emacs restart-emacs))
-      (add-to-list 'mc/cmds-to-run-once cmd)))
+    ;; The commands load `multiple-cursors-core', not the umbrella feature
+    ;; that `use-package' would wait for.
+    (with-eval-after-load 'multiple-cursors-core
+      ;; RET types a newline at every cursor; C-g ends the session.
+      (keymap-unset mc/keymap "<return>" t)
+      ;; Commands that open a UI, and so must not run once per cursor.
+      (dolist (cmd '(consult-line consult-buffer consult-ripgrep consult-recent-file
+                     embark-act magit-status project-find-file project-switch-project
+                     eca eca-chat-toggle-window my/quit-emacs restart-emacs))
+        (add-to-list 'mc/cmds-to-run-once cmd))))
 
   (my/leader
     "s m"   (cons "multiple cursors" (make-sparse-keymap))
@@ -620,7 +628,7 @@ Where the level comes from, per buffer:
 - =*-ts-mode= (nix, C, python, and code blocks in markdown) --- =treesit-indent=, i.e. the nesting depth of the node at point in the syntax tree.
 - Lisps --- =lisp-indent-line= / =clojure-indent-line=, from the sexp nesting and each symbol's indent spec.
 - Org --- =org-indent-line=, aligned to the enclosing headline, list item or block. TAB stays =org-cycle=: with =org-cycle-emulate-tab= at its default =t=, =org-cycle= calls the /global/ TAB binding when point is off a headline, so the same =indent-for-tab-command= runs there.
-- =markdown-ts-mode= --- TAB is =markdown-ts-outline-cycle= (visibility on a headline, nothing elsewhere), =markdown-ts-table-next-cell= in a table, and =indent-for-tab-command= in a fenced code block, where the embedded language's tree-sitter rules apply.
+- =markdown-ts-mode= --- in insert state, TAB is =markdown-ts-outline-cycle= (visibility on a headline, nothing elsewhere), =markdown-ts-table-next-cell= in a table, and =indent-for-tab-command= in a fenced code block, where the embedded language's tree-sitter rules apply. In normal state TAB jumps, and =, TAB= cycles the outline.
 
 Eglot adds no indentation: LSP has document and range formatting only, with no per-line indent request, so server-side layout stays on =, == (=eglot-format-buffer=) in [[#eglot][eglot]].
 
@@ -686,16 +694,19 @@ Ten near-identical which-key rows are noise, so the =window 1= row is relabelled
     :config
     (winner-mode 1))
 
+  (defvar my/maximized-layouts (make-hash-table :test #'eq :weakness 'key)
+    "Layout to restore for each frame with a maximized window.")
+
   (defun my/toggle-maximize-window ()
-    "Maximize the selected window, or restore the previous layout.
+    "Maximize the selected window, or restore this frame's previous layout.
 A side window cannot be the only window, so from one its buffer is
 shown in the most recently used ordinary window, which is then
 maximized; the restore brings the side window back."
     (interactive)
     (if (and (= 1 (length (window-list)))
-             (assq ?_ register-alist))
-        (jump-to-register ?_)
-      (window-configuration-to-register ?_)
+             (gethash (selected-frame) my/maximized-layouts))
+        (set-window-configuration (gethash (selected-frame) my/maximized-layouts))
+      (puthash (selected-frame) (current-window-configuration) my/maximized-layouts)
       (when (window-parameter nil 'window-side)
         (let ((buffer (current-buffer))
               (main (car (sort (seq-remove (lambda (w) (window-parameter w 'window-side))
@@ -1081,7 +1092,7 @@ Built-in =project.el=; no projectile.
 
 =:ensure t= is *not* optional. =init.el= leaves =use-package-always-ensure= and =use-package-always-defer= at nil, so a bare =(use-package nerd-icons)= expands to a plain =require= with no Elpaca order behind it, and the failed require aborts the rest of =config.el=. Nothing else pulls it in: =dashboard= declares only =((emacs "27.1"))=.
 
-The glyphs need the =Symbols Nerd Font Mono= family (the default =nerd-icons-font-family=). =M-x nerd-icons-install-fonts= puts it in =~/.local/share/fonts=, outside Nix; add =nerd-fonts.symbols-only= to =dev/dev.nix= to have Home Manager own it.
+The glyphs need the =Symbols Nerd Font Mono= family (the default =nerd-icons-font-family=). =M-x nerd-icons-install-fonts= puts it in =~/.local/share/fonts=, outside Nix, so =dev/dev.nix= installs the family (=nerd-fonts.symbols-only=) instead.
 
 #+begin_src emacs-lisp
   (use-package nerd-icons
@@ -1107,8 +1118,9 @@ Some good font choices for programming...
     (setq ef-themes-to-toggle '(ef-maris-light ef-maris-dark)
           ef-themes-mixed-fonts t)
     (load-theme 'ef-maris-light :no-confirm)
-    ;; Family name verified against `fc-list' output.
-    (set-face-attribute 'default nil :family "Fira Code Nerd Font" :height 100))
+    ;; Spell the family as `font-family-list' does.  fontconfig also matches
+    ;; "Fira Code Nerd Font", but macOS then falls back to Helvetica.
+    (set-face-attribute 'default nil :family "FiraCode Nerd Font" :height 100))
 
   (defun my/toggle-theme ()
     "Toggle between the light and dark `ef-themes' pair."
@@ -1213,8 +1225,9 @@ TAB is indentation only ([[#indentation][Indentation]]), so completion comes fro
     :config
     (global-corfu-mode 1)
     (corfu-popupinfo-mode 1)
-    ;; Escape should leave the popup, not insert-state.
-    (keymap-set corfu-map "<escape>" #'corfu-quit))
+    ;; Escape should leave the popup, not insert state.  evil-collection binds
+    ;; it in the insert-state map, which wins over a plain `corfu-map' key.
+    (evil-define-key* 'insert corfu-map (kbd "<escape>") #'corfu-quit))
 #+end_src
 
 ** embark and wgrep
@@ -1231,7 +1244,10 @@ TAB is indentation only ([[#indentation][Indentation]]), so completion comes fro
            ("C-h B" . embark-bindings)
            :map minibuffer-local-map
            ("C-." . embark-act)
-           ("C-c C-o" . embark-export)))
+           ("C-c C-o" . embark-export))
+    :config
+    ;; Evil's own `C-.' (`evil-repeat-pop') wins over the global key.
+    (evil-define-key* '(normal visual) 'global (kbd "C-.") #'embark-act))
 
   ;; No preview hook here: embark-consult installs its own
   ;; `consult--default-completion-list-preview-setup' on
@@ -1303,7 +1319,7 @@ TAB is indentation only ([[#indentation][Indentation]]), so completion comes fro
 
 [[https://codeberg.org/pidu/git-timemachine][git-timemachine]] shows older revisions of the current file. =C-k= is the previous revision, =C-j= the next one, and =q= quits.
 
-=SPC g l= copies a web link to the current line or selection. [[https://github.com/sshaw/git-link][git-link]] makes it for a file in a local clone, and =remoto-copy-url= for a [[#remote-repositories-remoto][remoto]] buffer, which has no clone. With =C-u=, git-link asks for the Git remote. git-link recognises a GitLab server only by "gitlab" in its name, so the last entry treats any other =git.*= host as GitLab.
+=SPC g l= copies a web link to the current line or selection. [[https://github.com/sshaw/git-link][git-link]] makes it for a file in a local clone, and =remoto-copy-url= for a [[#remote-repositories-remoto][remoto]] buffer, which has no clone. With a prefix argument, git-link asks for the Git remote; in normal state =C-u= scrolls, so type =M-1 SPC g l=. git-link recognises a GitLab server only by "gitlab" in its name, so the last entry treats any other =git.*= host as GitLab.
 
 | Key       | Command                                    |
 |-----------+--------------------------------------------|
@@ -1423,19 +1439,19 @@ A remoto directory opens in plain Dired, not in dirvish. =file-remote-p= is true
 * Tools
 ** Tree-sitter
 
-Grammars are not bundled with Emacs or managed by Nix here. Install once per machine, from a running Emacs:
+Grammars are not bundled with Emacs or managed by Nix here. Install them once per machine, from a running Emacs, then run =M-x my/treesit-enable-modes= or restart:
 
+- =M-x python-ts-mode= (or another =*-ts-mode=) offers to install the grammar that it needs
 - =M-x treesit-install-language-grammar= for one language
-- =M-x treesit-auto-install-all= for every grammar =treesit-auto= knows
 - =M-x markdown-ts-mode-install-parsers= for the =markdown= + =markdown-inline= pair
 
-They land in =~/.config/emacs/tree-sitter/=. =treesit-auto= remaps a classic mode to its =*-ts-mode= only when the grammar is present, so a missing grammar degrades instead of erroring.
+They land in =~/.config/emacs/tree-sitter/=.
 
-=treesit-auto-add-to-auto-mode-alist= is called with *no* argument on purpose: ='all= would overwrite Emacs 31's own =\.rs\' → rust-ts-mode-maybe= style entries, whose job is to degrade when the grammar is missing, and every uninstalled language would prompt instead.
+=my/treesit-enable-modes= replaces a classic mode with its =*-ts-mode= only when every grammar is present, so a missing grammar leaves the classic mode and asks nothing. The question matters: in a daemon without a frame nobody can answer it, and all later =emacsclient= calls wait. For the same reason the built-in =treesit-enabled-modes= is not used: it does not check for the grammar. Languages without a classic mode in Emacs (Rust, Go, YAML, TypeScript) need no entry, because their built-in =*-ts-mode-maybe= commands make the same check.
 
-=treesit-auto= asks =treesit-language-available-p= about each of its ~60 languages, about three times for each file visit. Each call runs =dlopen=. On macOS, dyld scans every loaded image for each =dlopen=, and native compilation loads several hundred =.eln= images, so each probe costs 20--30 ms and a file visit costs about 6 s. The advice below caches each result for the session. A grammar install clears the cache. After you change =treesit-extra-load-path=, run =M-x my/treesit-clear-availability-cache=.
+The =treesit-auto= package did this job, but its mode hook reverts the buffer when a grammar is missing, which discards unsaved edits.
 
-=treesit-language-source-alist= starts empty; built-in language files push their own entry on load. =treesit-auto= only /let-binds/ its recipes inside =treesit-auto-install-all=, so a plain =treesit-install-language-grammar= sees nothing for a language whose mode came from a package. The entries below are the grammars this config wires by hand (see [[#nix][Nix]]).
+=treesit-language-source-alist= starts empty; built-in language files push their own entry on load. The entry below is a grammar whose mode comes from a package (see [[#nix][Nix]]).
 
 #+begin_src emacs-lisp
   (use-package treesit
@@ -1445,36 +1461,28 @@ They land in =~/.config/emacs/tree-sitter/=. =treesit-auto= remaps a classic mod
     (add-to-list 'treesit-language-source-alist
                  '(nix "https://github.com/nix-community/tree-sitter-nix")))
 
-  (defvar my/treesit--availability-cache (make-hash-table :test #'equal)
-    "Results of `treesit-language-available-p', keyed by (LANGUAGE . DETAIL).")
+  (defconst my/treesit-modes
+    '((sh-mode bash-ts-mode bash)
+      (c-mode c-ts-mode c)
+      (c++-mode c++-ts-mode cpp)
+      (c-or-c++-mode c-or-c++-ts-mode c cpp)
+      (css-mode css-ts-mode css)
+      (java-mode java-ts-mode java)
+      (javascript-mode js-ts-mode javascript)
+      (js-json-mode json-ts-mode json)
+      (python-mode python-ts-mode python)
+      (ruby-mode ruby-ts-mode ruby)
+      (conf-toml-mode toml-ts-mode toml)
+      (markdown-mode markdown-ts-mode markdown markdown-inline))
+    "Entries of (CLASSIC-MODE TS-MODE GRAMMAR...).")
 
-  (defun my/treesit--cached-language-available-p (orig language &optional detail)
-    "Call ORIG for LANGUAGE and DETAIL once per session, then reuse the result."
-    (let ((key (cons language (and detail t))))
-      (pcase (gethash key my/treesit--availability-cache 'miss)
-        ('miss (puthash key (funcall orig language detail)
-                        my/treesit--availability-cache))
-        (hit hit))))
-
-  (defun my/treesit-clear-availability-cache (&rest _)
-    "Forget cached grammar availability, e.g. after a load-path change."
+  (defun my/treesit-enable-modes ()
+    "Use the tree-sitter mode for each language whose grammars are installed."
     (interactive)
-    (clrhash my/treesit--availability-cache))
-
-  (advice-add 'treesit-language-available-p :around
-              #'my/treesit--cached-language-available-p)
-  ;; Clear before `treesit-install-language-grammar' re-checks the new grammar.
-  (advice-add 'treesit--install-language-grammar-1 :after
-              #'my/treesit-clear-availability-cache)
-
-  (use-package treesit-auto
-    :ensure t
-    :demand t
-    :init
-    (setq treesit-auto-install 'prompt)
-    :config
-    (treesit-auto-add-to-auto-mode-alist)
-    (global-treesit-auto-mode 1))
+    (pcase-dolist (`(,classic ,ts-mode . ,grammars) my/treesit-modes)
+      (when (treesit-ready-p grammars t)
+        (add-to-list 'major-mode-remap-alist (cons classic ts-mode)))))
+  (my/treesit-enable-modes)
 #+end_src
 
 ** editorconfig
@@ -1509,7 +1517,7 @@ Upstream turns =envrc-global-mode= on from =after-init-hook=, as late as possibl
 
 ** eglot
 
-Built in. Emacs 31 already maps =clojure-lsp=, =clangd= and =pyright-langserver= in =eglot-server-programs=; all three come from =home.packages= in =editors/emacs/emacs.nix=, so only the hooks are needed.
+Built in. Emacs 31 already maps =clojure-lsp=, =clangd= and =pyright-langserver= in =eglot-server-programs=; =clojure-lsp= comes from =dev/clojure/clojure.nix= and the other two from =editors/emacs/emacs.nix=, so only the hooks are needed.
 
 #+begin_src emacs-lisp
   (use-package eglot
@@ -1552,7 +1560,7 @@ Go-to-definition into a dependency gets a URI inside the jar from clojure-lsp, e
 - nixpkgs has no =eca= package, so the client downloads the server itself. =no-littering= already points =eca-server-install-path= at =var/eca/=.
 - No API keys are exported here: use =/login= in the chat.  An API key in the environment overrides a subscription login and bills the API.
 - =evil-collection= has an =eca= module (=RET= submits in normal state).  The chat also starts in insert state; =evil-insert-state-map= leaves =RET= alone.
-- =markdown-mode= comes in as a dependency and autoloads a =.md= entry ahead of [[#markdown][markdown-ts-mode]].  =treesit-auto= remaps it back once the =markdown= grammar is installed; until then =.md= opens in =markdown-mode=.
+- =markdown-mode= comes in as a dependency and autoloads the =.md= entry. [[#tree-sitter][Tree-sitter]] remaps it to =markdown-ts-mode= once the grammars are installed.
 - Bindings sit outside =use-package= (as for Magit) because the package is autoloaded on first command.  =eca-transient-menu= has no autoload cookie, so it is left on its own =C-c .= in ECA buffers.
 
 #+begin_src emacs-lisp
@@ -1734,17 +1742,17 @@ HTML export evaluates these blocks, so =org-confirm-babel-evaluate= skips the pr
 #+end_src
 
 ** Markdown
-Emacs 31.1 ships =markdown-ts-mode= as experimental and opt-in: no autoload cookie and no =.md= entry in =auto-mode-alist=, so it is enabled explicitly here. This release has no export helper. Needs the =markdown= and =markdown-inline= grammars (see [[#tree-sitter][Tree-sitter]]).
+Emacs 31.1 ships =markdown-ts-mode= as experimental and opt-in: no autoload cookie and no =.md= entry in =auto-mode-alist=, so [[#tree-sitter][Tree-sitter]] enables it when the =markdown= and =markdown-inline= grammars are installed. Until then =.md= files open in =markdown-mode=, without the keys below.
 
 
 #+begin_src emacs-lisp
 (use-package markdown-ts-mode
   :ensure nil
-  :mode ("\\.md\\'" . markdown-ts-mode)
+  :commands markdown-ts-mode
   :config
   ;; install extras - e.g. TOC insertion etc.
   (require 'markdown-ts-mode-x)
-  (markdown-ts-toc-update-before-save-mode)
+  (add-hook 'markdown-ts-mode-hook #'markdown-ts-toc-update-before-save-mode)
   (my/local-leader
     :keymaps 'markdown-ts-mode-map
     ""    (cons "markdown" (make-sparse-keymap))
@@ -1805,7 +1813,7 @@ Emacs 31.1 ships =markdown-ts-mode= as experimental and opt-in: no autoload cook
 
 =as-org-yank-mode= converts a kill on yank when it moves between a Markdown buffer and an Org buffer; other kills and yanks are unchanged.
 
-as-org detects =markdown-ts-mode= as Markdown, but opens a Markdown mirror in =markdown-mode= (here a dependency of another package) or, without it, =text-mode=. The advice gives the mirror =markdown-ts-mode=, the mode that =.md= files use here.
+as-org detects =markdown-ts-mode= as Markdown, but opens a Markdown mirror in =markdown-mode= (here a dependency of another package) or, without it, =text-mode=. The advice gives the mirror the mode that =.md= files use here.
 
 #+begin_src emacs-lisp
 (use-package as-org
@@ -1816,8 +1824,8 @@ as-org detects =markdown-ts-mode= as Markdown, but opens a Markdown mirror in =m
   (as-org-yank-mode 1)
   :config
   (defun my/as-org-markdown-ts-mirror (fn format)
-    "Call FN with FORMAT, giving a Markdown mirror `markdown-ts-mode'."
-    (if (eq format 'markdown) 'markdown-ts-mode (funcall fn format)))
+    "Call FN with FORMAT, giving a Markdown mirror the mode of a .md file."
+    (if (eq format 'markdown) (major-mode-remap 'markdown-mode) (funcall fn format)))
   (advice-add 'as-org--major-mode-for-format :around #'my/as-org-markdown-ts-mirror))
 #+end_src
 
@@ -1829,6 +1837,7 @@ as-org detects =markdown-ts-mode= as Markdown, but opens a Markdown mirror in =m
 #+begin_src emacs-lisp
   (defun my/markdown-ts-convert-open-external ()
     "Convert the current buffer to HTML and open it in the external browser.
+  Ask before replacing an existing HTML file, which may not be an export.
   Exports beside the source so relative links resolve, and routes display
   through `browse-url-of-file' (honouring `browse-url-browser-function')."
     (interactive)
@@ -1839,7 +1848,7 @@ as-org detects =markdown-ts-mode= as Markdown, but opens a Markdown mirror in =m
                 (or buffer-file-name
                     (expand-file-name "markdown-preview" default-directory)))
                ".html")
-       '(html . pandoc) t t t)))
+       '(html . pandoc) t nil t)))
 #+end_src
 
 *** Live preview in EWW
@@ -2023,10 +2032,13 @@ The =g= prefix is declared in [[#remote-repositories-remoto][Remote repositories
     :mode (("\\.clj\\'" . clojure-mode)
            ("\\.cljs\\'" . clojurescript-mode)
            ("\\.cljc\\'" . clojurec-mode)
-           ("\\.edn\\'" . clojure-mode)
            ("\\.bb\\'" . clojure-mode))
     :init
-    (setq clojure-toplevel-inside-comment-form t))
+    (setq clojure-toplevel-inside-comment-form t)
+    :config
+    ;; `edn-mode-map' does not inherit the Clojure keys, and `, g d' matters
+    ;; most in deps.edn.
+    (set-keymap-parent edn-mode-map clojure-mode-map))
 
   (use-package cider
     :ensure t
@@ -2234,13 +2246,25 @@ The rules match the path relative to the project root. The built-in =find-siblin
 
 *** Babashka tasks
 
+=my/with-temp-buffer-env= keeps the [[#direnv-envrc][direnv]] environment, which is buffer-local, so that a =bb= or =rg= from the project's dev shell is found.
+
 =SPC p t= runs a task from the nearest =bb.edn= above the file. Each task has its own compilation buffer, so a watch task can continue while another runs.
 
 #+begin_src emacs-lisp
+  (defmacro my/with-temp-buffer-env (&rest body)
+    "Like `with-temp-buffer' for BODY, but with this buffer's process environment."
+    (declare (indent 0))
+    (let ((path (make-symbol "path")) (env (make-symbol "env")))
+      `(let ((,path exec-path) (,env process-environment))
+         (with-temp-buffer
+           (setq-local exec-path ,path
+                       process-environment ,env)
+           ,@body))))
+
   (defun my/bb-tasks (root)
     "Return an alist of (TASK . DOC) for the bb.edn in ROOT."
     (let ((default-directory root))
-      (with-temp-buffer
+      (my/with-temp-buffer-env
         (unless (eql 0 (process-file "bb" nil t nil "tasks"))
           (user-error "bb tasks failed: %s" (string-trim (buffer-string))))
         (goto-char (point-min))
@@ -2280,7 +2304,7 @@ The lookup is a =rg= search of the project for the keyword as written. Thus =::s
   (defun my/nexus--registration (keyword root)
     "Return (KIND . HANDLER) for the Nexus registration of KEYWORD below ROOT.
   HANDLER is the argument vector of an inline fn, else the handler's source text."
-    (with-temp-buffer
+    (my/with-temp-buffer-env
       (when (eql 0 (process-file
                     "rg" nil '(t nil) nil "--multiline" "--no-heading" "--with-filename"
                     "--line-number" "--max-count=1" "--glob=*.clj*" "-e"
@@ -2417,12 +2441,21 @@ The lookup is a =rg= search of the project for the keyword as written. Thus =::s
 
 * Terminal and REPL states
 
-Bedrock: terminal-like buffers start in Emacs state so the terminal sees the keys. vterm/eat are not installed by this config, so guard on them.
+Terminal-like buffers start in Emacs state, so that the terminal sees the keys. Evil applies its own initial state after the mode hooks, and evil-collection sets one for some of these modes when their library loads. The setting is therefore made after that load, not in a hook.
+
+=emacs.nix= supplies vterm outside Elpaca, so its command needs a declaration here. eat is not installed.
 
 #+begin_src emacs-lisp
-  (dolist (hook '(vterm-mode-hook eat-mode-hook term-mode-hook shell-mode-hook
-                  eshell-mode-hook))
-    (add-hook hook #'evil-emacs-state))
+  (when (locate-library "vterm")
+    (autoload 'vterm "vterm" nil t))
+
+  (pcase-dolist (`(,library . ,mode) '((vterm . vterm-mode)
+                                       (eat . eat-mode)
+                                       (term . term-mode)
+                                       (shell . shell-mode)
+                                       (esh-mode . eshell-mode)))
+    (with-eval-after-load library
+      (evil-set-initial-state mode 'emacs)))
 #+end_src
 
 * References
