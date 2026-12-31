@@ -79,6 +79,7 @@ A literate, Evil-based Emacs configuration, small enough to read end to end.
   - [[#structural-lisp-editing-lispyville][Structural Lisp editing (lispyville)]]
   - [[#clojure][Clojure]]
     - [[#repl-sessions][REPL sessions]]
+    - [[#definitions-that-the-repl-does-not-know][Definitions that the REPL does not know]]
     - [[#snippets-in-registers][Snippets in registers]]
     - [[#evaluation-in-normal-state][Evaluation in normal state]]
     - [[#source-test-and-scene][Source, test and scene]]
@@ -2053,6 +2054,16 @@ The eval, REPL and test keys match the [[#clojure][Clojure]] ones where Emacs ha
 The =, s= keys and =, ,= in the =cider= block work in source buffers and in the REPL buffer. =, s s= toggles between the two.
 
 =, s l= links the current project to a running session. It is the way to use the REPL of another project, because =sesman-use-friendly-sessions= is off.
+
+*** Definitions that the REPL does not know
+
+With a REPL connected, CIDER answers =gd= first. It knows only the code that is loaded. =lisp/xref-fallback.el= then asks clojure-lsp through eglot, and the echo area says so, because the answer can mean that the REPL is out of date. The rule applies to references too.
+
+#+begin_src emacs-lisp
+  (use-package xref-fallback
+    :ensure nil
+    :hook (cider-mode . xref-fallback-setup))
+#+end_src
 
 *** Snippets in registers
 
