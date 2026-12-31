@@ -16,12 +16,14 @@ A literate, Evil-based Emacs configuration, small enough to read end to end.
   - [[#server][Server]]
   - [[#local-modules][Local modules]]
   - [[#optimisation][Optimisation]]
-  - [[#restore-open-buffers][Restore open buffers]]
 - [[#keybindings][Keybindings]]
   - [[#general-and-which-key][General and which-key]]
   - [[#evil][Evil]]
   - [[#core-keybindings---leaders-and-prefixes][Core keybindings - leaders and prefixes]]
-  - [[#session][Session]]
+  - [[#terminal-and-repl-states][Terminal and REPL states]]
+- [[#session][Session]]
+  - [[#restore-open-buffers][Restore open buffers]]
+  - [[#quit-and-restart][Quit and restart]]
 - [[#editing][Editing]]
   - [[#comments-and-strings][Comments and strings]]
   - [[#undo-history][Undo history]]
@@ -30,17 +32,24 @@ A literate, Evil-based Emacs configuration, small enough to read end to end.
   - [[#simultaneous-editing-iedit][Simultaneous editing (iedit)]]
   - [[#multiple-cursors][Multiple cursors]]
   - [[#indentation][Indentation]]
+  - [[#editorconfig][editorconfig]]
   - [[#parens][Parens]]
-- [[#layout-and-file-management][Layout and file management]]
+  - [[#jump][Jump]]
+- [[#layout][Layout]]
   - [[#windows][Windows]]
   - [[#side-windows-and-popups][Side windows and popups]]
   - [[#frames][Frames]]
   - [[#buffers][Buffers]]
+- [[#version-control][Version control]]
+  - [[#magit][Magit]]
+  - [[#changes-and-file-history][Changes and file history]]
+  - [[#remote-repositories-remoto][Remote repositories (remoto)]]
+- [[#files-and-projects][Files and projects]]
   - [[#files][Files]]
   - [[#file-manager-dirvish][File manager (dirvish)]]
   - [[#project][Project]]
+    - [[#direnv-envrc][direnv (envrc)]]
     - [[#babashka-tasks][Babashka tasks]]
-  - [[#jump][Jump]]
 - [[#ui][UI]]
   - [[#icons][Icons]]
   - [[#theme-font-and-display-toggles][Theme, font and display toggles]]
@@ -50,20 +59,10 @@ A literate, Evil-based Emacs configuration, small enough to read end to end.
   - [[#consult][consult]]
   - [[#corfu][corfu]]
   - [[#embark-and-wgrep][embark and wgrep]]
-- [[#version-control][Version control]]
-  - [[#magit][Magit]]
-  - [[#changes-and-file-history][Changes and file history]]
-  - [[#remote-repositories-remoto][Remote repositories (remoto)]]
 - [[#tools][Tools]]
   - [[#tree-sitter][Tree-sitter]]
-  - [[#editorconfig][editorconfig]]
-  - [[#direnv-envrc][direnv (envrc)]]
   - [[#eglot][eglot]]
     - [[#definitions-inside-jars][Definitions inside jars]]
-- [[#llm][LLM]]
-  - [[#eca][ECA]]
-  - [[#herdr-emacs-tabs][Herdr Emacs tabs]]
-  - [[#pi-review][pi review]]
 - [[#file-format-support][File format support]]
   - [[#org][Org]]
     - [[#org-tables][Tables]]
@@ -73,6 +72,7 @@ A literate, Evil-based Emacs configuration, small enough to read end to end.
     - [[#export][Export]]
     - [[#live-preview-in-eww][Live preview in EWW]]
 - [[#language-support][Language support]]
+  - [[#dependency-source][Dependency source]]
   - [[#c-and-c][C and C++]]
     - [[#ceedling][Ceedling]]
   - [[#emacs-lisp][Emacs Lisp]]
@@ -86,7 +86,10 @@ A literate, Evil-based Emacs configuration, small enough to read end to end.
     - [[#dev-namespace-forms][Dev-namespace forms]]
     - [[#libraries-and-hiccup][Libraries and Hiccup]]
   - [[#nix][Nix]]
-- [[#terminal-and-repl-states][Terminal and REPL states]]
+- [[#llm][LLM]]
+  - [[#eca][ECA]]
+  - [[#herdr-emacs-tabs][Herdr Emacs tabs]]
+  - [[#pi-review][pi review]]
 - [[#references][References]]
 
 * Header
@@ -269,54 +272,6 @@ Each =load= and =require= searches =file-name-handler-alist=, so it is empty whi
                        (emacs-init-time "%.2f seconds") gcs-done)))
 #+end_src
 
-** Restore open buffers
-
-=SPC q r= (=restart-emacs=) runs =kill-emacs-hook=, where =desktop-save-mode= has installed =desktop-kill=, so saving needs nothing but the mode. =desktop-restore-frames= (default t) carries the window layout, not just the buffer list. Paths come from [[#run-time-state-hygiene-no-littering][no-littering]] (=var/desktop/=), so this block must stay after it.
-
-The built-in path does not work here: =desktop.el= calls =desktop-read= from =after-init-hook=, which is where =init.el= runs =elpaca-process-queues=, so buffers needing an Elpaca package would restore into =fundamental-mode=. Restore on =elpaca-after-init-hook= instead. The built-in entry is guarded by ~(when desktop-save-mode ...)~, so the mode must *not* be on at load time or the desktop is read twice; only =my/restore-session= enables it.
-
-=desktop-save= is t so a restart never asks. =desktop-load-locked-desktop= is ='check-pid=: a clean restart releases the lock, so this only applies after a crash (stale PID, load silently) or with a second live Emacs on the same directory (refuse). The default ='ask= prompts after every crash and, via ~(unless (daemonp) (y-or-n-p ...))~, silently refuses under a daemon. ='check-pid= is only unsafe on a remote =desktop-dirname=; =var/desktop/= is local.
-
-=desktop-auto-save= writes only a desktop that this Emacs owns, and only =desktop-read= or a save claims the lock. A fresh start does neither, so =my/restore-session= claims it; otherwise a crash would lose the session. A second Emacs that finds the lock held by a live one turns the mode off, and leaves the session to its owner.
-
-The dashboard covers a fresh start. =my/desktop-available-p= is snapshotted at load time, before anything can write a desktop file, and [[#landing-page][Landing page]] does no startup wiring of its own; otherwise =dashboard-setup-startup-hook= would put =dashboard-initialize= on =emacs-startup-hook= and leave a =*dashboard*= buffer behind a restored layout.
-
-Desktop restores file-backed buffers plus modes with a =desktop-buffer-mode-handlers= entry: Dired yes, Magit no, and the [[#terminal-and-repl-states][Terminal and REPL states]] buffers do not come back.
-
-#+begin_src emacs-lisp
-  (defvar my/desktop-available-p nil
-    "Non-nil when a saved desktop existed at startup.
-Snapshotted before `desktop-save-mode' can write one, so it stays a
-statement about the previous session.")
-
-  (use-package desktop
-    :ensure nil
-    :demand t
-    :init
-    (setq desktop-save t
-          desktop-load-locked-desktop 'check-pid)
-    :config
-    (setq my/desktop-available-p (file-exists-p (desktop-full-file-name))))
-
-  (defun my/restore-session ()
-    "Restore the saved desktop, or build the dashboard when there is none.
-Runs from `elpaca-after-init-hook', once every package is installed and
-activated, so restored buffers get their real major modes."
-    (desktop-save-mode 1)
-    (if my/desktop-available-p
-        (desktop-read)
-      (let ((owner (desktop-owner)))
-        (unless (and owner (desktop--emacs-pid-running-p owner))
-          (desktop-claim-lock)))
-      (dashboard-setup-startup-hook)
-      (dashboard-insert-startupify-lists)
-      (dashboard-initialize))
-    (unless (eq (emacs-pid) (desktop-owner))
-      (desktop-save-mode 0)))
-
-  (add-hook 'elpaca-after-init-hook #'my/restore-session)
-#+end_src
-
 * Keybindings
 ** General and which-key
 
@@ -428,10 +383,79 @@ Labels use which-key's keymap-based replacement, not general's =:which-key= keyw
     "m" (general-simulate-key "," :which-key "local leader"))
 #+end_src
 
-** Session
+** Terminal and REPL states
+
+Terminal-like buffers start in Emacs state, so that the terminal sees the keys. Evil applies its own initial state after the mode hooks, and evil-collection sets one for some of these modes when their library loads. The setting is therefore made after that load, not in a hook, and this block stays after =(elpaca-wait)=, so that evil-collection registers first.
+
+=emacs.nix= supplies vterm outside Elpaca, so its command needs a declaration here. eat is not installed.
+
+#+begin_src emacs-lisp
+  (when (locate-library "vterm")
+    (autoload 'vterm "vterm" nil t))
+
+  (pcase-dolist (`(,library . ,mode) '((vterm . vterm-mode)
+                                       (eat . eat-mode)
+                                       (term . term-mode)
+                                       (shell . shell-mode)
+                                       (esh-mode . eshell-mode)))
+    (with-eval-after-load library
+      (evil-set-initial-state mode 'emacs)))
+#+end_src
+
+* Session
 :PROPERTIES:
 :CUSTOM_ID: session
 :END:
+** Restore open buffers
+
+=SPC q r= (=restart-emacs=) runs =kill-emacs-hook=, where =desktop-save-mode= has installed =desktop-kill=, so saving needs nothing but the mode. =desktop-restore-frames= (default t) carries the window layout, not just the buffer list. Paths come from [[#run-time-state-hygiene-no-littering][no-littering]] (=var/desktop/=), so this section must stay after it.
+
+The built-in path does not work here: =desktop.el= calls =desktop-read= from =after-init-hook=, which is where =init.el= runs =elpaca-process-queues=, so buffers needing an Elpaca package would restore into =fundamental-mode=. Restore on =elpaca-after-init-hook= instead. The built-in entry is guarded by ~(when desktop-save-mode ...)~, so the mode must *not* be on at load time or the desktop is read twice; only =my/restore-session= enables it.
+
+=desktop-save= is t so a restart never asks. =desktop-load-locked-desktop= is ='check-pid=: a clean restart releases the lock, so this only applies after a crash (stale PID, load silently) or with a second live Emacs on the same directory (refuse). The default ='ask= prompts after every crash and, via ~(unless (daemonp) (y-or-n-p ...))~, silently refuses under a daemon. ='check-pid= is only unsafe on a remote =desktop-dirname=; =var/desktop/= is local.
+
+=desktop-auto-save= writes only a desktop that this Emacs owns, and only =desktop-read= or a save claims the lock. A fresh start does neither, so =my/restore-session= claims it; otherwise a crash would lose the session. A second Emacs that finds the lock held by a live one turns the mode off, and leaves the session to its owner.
+
+The dashboard covers a fresh start. =my/desktop-available-p= is snapshotted at load time, before anything can write a desktop file, and [[#landing-page][Landing page]] does no startup wiring of its own; otherwise =dashboard-setup-startup-hook= would put =dashboard-initialize= on =emacs-startup-hook= and leave a =*dashboard*= buffer behind a restored layout.
+
+Desktop restores file-backed buffers plus modes with a =desktop-buffer-mode-handlers= entry: Dired yes, Magit no, and the [[#terminal-and-repl-states][Terminal and REPL states]] buffers do not come back.
+
+#+begin_src emacs-lisp
+  (defvar my/desktop-available-p nil
+    "Non-nil when a saved desktop existed at startup.
+Snapshotted before `desktop-save-mode' can write one, so it stays a
+statement about the previous session.")
+
+  (use-package desktop
+    :ensure nil
+    :demand t
+    :init
+    (setq desktop-save t
+          desktop-load-locked-desktop 'check-pid)
+    :config
+    (setq my/desktop-available-p (file-exists-p (desktop-full-file-name))))
+
+  (defun my/restore-session ()
+    "Restore the saved desktop, or build the dashboard when there is none.
+Runs from `elpaca-after-init-hook', once every package is installed and
+activated, so restored buffers get their real major modes."
+    (desktop-save-mode 1)
+    (if my/desktop-available-p
+        (desktop-read)
+      (let ((owner (desktop-owner)))
+        (unless (and owner (desktop--emacs-pid-running-p owner))
+          (desktop-claim-lock)))
+      (dashboard-setup-startup-hook)
+      (dashboard-insert-startupify-lists)
+      (dashboard-initialize))
+    (unless (eq (emacs-pid) (desktop-owner))
+      (desktop-save-mode 0)))
+
+  (add-hook 'elpaca-after-init-hook #'my/restore-session)
+#+end_src
+
+** Quit and restart
+
 =SPC q q= discards the session only when Emacs really exits. In an =emacsclient= frame it closes the frame, and the daemon keeps its session. The file is deleted from =kill-emacs-hook=, which runs after the last question, so a cancelled quit changes nothing. =desktop-save-mode= is off for the attempt only: that makes =desktop-kill= skip the save but still release the lock. An Emacs that does not own the desktop does not delete it.
 
 An unclean exit still leaves a desktop behind; only a deliberate quit discards the session.
@@ -666,6 +690,17 @@ Evil leaves TAB out of normal state, so without a binding a line can only be re-
 #+end_src
 
 
+** editorconfig
+
+Built in since Emacs 30.
+
+#+begin_src emacs-lisp
+  (use-package editorconfig
+    :ensure nil
+    :config
+    (editorconfig-mode 1))
+#+end_src
+
 ** Parens
 We want to auto-insert matching parens by default.
 
@@ -688,7 +723,26 @@ We want to auto-insert matching parens by default.
     :hook ((prog-mode cider-repl-mode) . rainbow-delimiters-mode))
 #+end_src
 
-* Layout and file management
+** Jump
+:PROPERTIES:
+:CUSTOM_ID: jump
+:END:
+
+=imenu= is built in; =avy= supplies the character jump.
+
+#+begin_src emacs-lisp
+  (use-package avy
+    :ensure t
+    :commands (avy-goto-char avy-goto-line)
+    :init
+    (setq avy-timeout-seconds 0.4))
+
+  (my/leader
+    "j i" '("imenu" . imenu)
+    "j j" '("goto char" . avy-goto-char))
+#+end_src
+
+* Layout
 ** Windows
 :PROPERTIES:
 :CUSTOM_ID: windows
@@ -911,6 +965,130 @@ All built-in; =SPC b b= is added by consult in [[#completion][Completion]].
     "b F" '("display buffer other frame" . display-buffer-other-frame))
 #+end_src
 
+* Version control
+** Magit
+#+begin_src emacs-lisp
+;; :demand t (not deferred to :commands): global-git-commit-mode only
+;; installs its find-file-hook once git-commit.el has loaded, and that
+;; only happens when magit loads. $EDITOR/$VISUAL can start a fresh
+;; daemon and open COMMIT_EDITMSG before magit-status is ever called, so
+;; magit-commit integration must load at startup, not on first :commands use.
+(use-package magit
+  :ensure t
+  :demand t
+  :commands (magit-status magit-dispatch)
+  :init
+  (setq magit-diff-refine-hunk 'all
+        magit-save-repository-buffers 'dontask
+        ;; Placement by the side-window rules (see Side windows and popups):
+        ;; Magit's default display function picks windows itself.
+        magit-display-buffer-function #'display-buffer
+        ;; Show the commit diff beside the message, not in its window.
+        magit-commit-diff-inhibit-same-window t)
+  :config
+  ;; Bedrock: start commit messages in insert state.
+  (add-hook 'git-commit-setup-hook #'evil-insert-state)
+
+  ;; with-editor's own C-c C-c / C-c C-k stay; evil-collection adds ZZ / ZQ.
+  ;; This is the local-leader equivalent, for COMMIT_EDITMSG and any other
+  ;; buffer $EDITOR hands back to an external process.  It must stay inside
+  ;; `:config': general resolves `with-editor-mode-map' when the form runs,
+  ;; and magit.el is what pulls with-editor in.
+  (my/local-leader
+    :keymaps 'with-editor-mode-map
+    ""  (cons "editor" (make-sparse-keymap))
+    "c" '("finish" . with-editor-finish)
+    "k" '("cancel" . with-editor-cancel)))
+
+(my/leader
+  "g s" '("status" . magit-status))
+
+;; We use git. Don't try all the other VC systems in existence first.
+(setq vc-handled-backends '(Git))
+
+#+end_src
+
+** Changes and file history
+:PROPERTIES:
+:CUSTOM_ID: changes-and-file-history
+:END:
+
+[[https://github.com/dgutov/diff-hl][diff-hl]] marks uncommitted lines at the window edge: in the fringe, or in the margin in a terminal frame. It is off in remote buffers, where each update would be a network request.
+
+[[https://codeberg.org/pidu/git-timemachine][git-timemachine]] shows older revisions of the current file. =C-k= is the previous revision, =C-j= the next one, and =q= quits.
+
+=SPC g l= copies a web link to the current line or selection. [[https://github.com/sshaw/git-link][git-link]] makes it for a file in a local clone, and =remoto-copy-url= for a [[#remote-repositories-remoto][remoto]] buffer, which has no clone. With a prefix argument, git-link asks for the Git remote; in normal state =C-u= scrolls, so type =M-1 SPC g l=. git-link recognises a GitLab server only by "gitlab" in its name, so the last entry treats any other =git.*= host as GitLab.
+
+=SPC g x= reverts the change at point, after a confirmation.
+
+#+begin_src emacs-lisp
+  (use-package diff-hl
+    :ensure t
+    :demand t
+    :init
+    (setq diff-hl-disable-on-remote t)
+    :config
+    (global-diff-hl-mode 1)
+    (add-hook 'magit-post-refresh-hook #'diff-hl-magit-post-refresh))
+
+  (use-package git-timemachine
+    :ensure t
+    :commands git-timemachine)
+
+  (use-package git-link
+    :ensure t
+    :commands git-link
+    :config
+    ;; Appended, so that the known git.* forges match first.
+    (add-to-list 'git-link-remote-alist '("\\`git\\." git-link-gitlab) t))
+
+  (defun my/copy-forge-link ()
+    "Copy the web URL of the current line or region."
+    (interactive)
+    (call-interactively
+     ;; The autoload handler stays registered until remoto takes over.
+     (if (memq (find-file-name-handler default-directory 'file-remote-p)
+               '(remoto-file-name-handler remoto-autoload-file-name-handler))
+         #'remoto-copy-url
+       #'git-link)))
+
+  (my/leader
+    "g n" '("next hunk" . diff-hl-next-hunk)
+    "g p" '("previous hunk" . diff-hl-previous-hunk)
+    "g v" '("show hunk" . diff-hl-show-hunk)
+    "g x" '("revert hunk" . diff-hl-revert-hunk)
+    "g t" '("time machine" . git-timemachine)
+    "g l" '("copy forge link" . my/copy-forge-link))
+#+end_src
+
+** Remote repositories (remoto)
+
+[[https://github.com/agzam/remoto.el][remoto.el]] browses a GitHub or Codeberg repository as a read-only file tree, without a clone: =find-file=, Dired, completion and project.el work on paths such as =/gh:owner/repo@tag:/src=. Use it to read the source of a dependency, or to glance at a repository, when a clone is more work than the question. It installs from GitHub, because the Elpaca MELPA menu cache on some hosts predates the MELPA recipe.
+
+The package autoloads a handler for the =/gh:= and =/cb:= prefixes, so it loads at the first remote path or command. =global-remoto-mode= then turns on and says so once in the echo area. Public repositories need no token. =M-x remoto-login= adds a token, for private repositories and a rate limit of 5,000 requests an hour instead of 60.
+
+[[#dependency-source][Dependency source]] opens the repository of the dependency at point. Text search and LSP do not work on a remote tree; remoto keeps Eglot out of its buffers.
+
+A remoto directory opens in plain Dired, not in dirvish. =file-remote-p= is true for a remoto path, so =dirvish-dired-noselect-a= sends it to =dirvish-tramp-noselect=, and =tramp-dissect-file-name= rejects it with "Not a Tramp file name". The advice below calls =dired-noselect= directly for a path that remoto handles.
+
+#+begin_src emacs-lisp
+  (use-package remoto
+    :ensure (:host github :repo "agzam/remoto.el")
+    :commands (remoto-browse remoto-project-find-file)
+    :config
+    (defun my/remoto-skip-dirvish-a (fn dired-fn dir-or-list &optional flags re)
+      (let ((dir (if (consp dir-or-list) (car dir-or-list) dir-or-list)))
+        (if (eq (find-file-name-handler dir 'file-remote-p)
+                'remoto-file-name-handler)
+            (funcall dired-fn dir-or-list flags)
+          (funcall fn dired-fn dir-or-list flags re))))
+    (advice-add 'dirvish-dired-noselect-a :around #'my/remoto-skip-dirvish-a))
+
+  (my/leader
+    "g r" '("browse remote repo" . remoto-browse))
+#+end_src
+
+* Files and projects
 ** Files
 :PROPERTIES:
 :CUSTOM_ID: files
@@ -1084,6 +1262,25 @@ Built-in =project.el=; no projectile.
     "p b" '("buffers" . project-switch-to-buffer))
 #+end_src
 
+*** direnv (envrc)
+
+[[https://github.com/purcell/envrc][envrc]] (MELPA) gives each buffer the environment of its directory's =.envrc=, so tools from a project devshell (=ceedling=, a project's own =clangd=) are on that buffer's =exec-path= and =process-environment=. =compile=, =shell-command= and Eglot started from the buffer inherit them. The environment is buffer-local, so projects with different devshells do not interfere; the global environment stays as Emacs started.
+
+=direnv= itself comes from =programs.direnv= in =home-core.nix=, with =nix-direnv= caching the =use flake= result, so a cached devshell loads quickly. A directory whose =.envrc= is not allowed yet loads nothing until =SPC p e a= (=direnv allow=).
+
+Upstream turns =envrc-global-mode= on from =after-init-hook=, as late as possible: its =after-change-major-mode-hook= function must be added after other modes' hooks, so it is first in the list and runs before them. Otherwise a mode hook such as =eglot-ensure= could start its server before the buffer has the project environment. Here that hook is too early to be useful --- =init.el= runs =elpaca-process-queues= from it, so this block has not even been evaluated yet --- so the mode goes on from =elpaca-after-init-hook=. Depth -90 puts it ahead of =my/restore-session= on the same hook ([[#restore-open-buffers][Restore open buffers]]), so restored buffers come back with their project environment.
+
+=SPC p e= is =envrc-command-map=: =a= allow, =d= deny, =r= reload, =l= show the log.
+
+#+begin_src emacs-lisp
+  (use-package envrc
+    :ensure t
+    :config
+    (add-hook 'elpaca-after-init-hook #'envrc-global-mode -90)
+    (my/leader
+      "p e" (cons "direnv" envrc-command-map)))
+#+end_src
+
 *** Babashka tasks
 
 =SPC p t= runs a task from the nearest =bb.edn= above the file. Each task has its own compilation buffer, so a watch task can continue while another runs. The task list keeps the [[#direnv-envrc][direnv]] environment, which is buffer-local, so that a =bb= from the project's dev shell is found.
@@ -1125,26 +1322,6 @@ Built-in =project.el=; no projectile.
   (my/leader
     "p t" '("bb task" . my/bb-run-task))
 #+end_src
-
-** Jump
-:PROPERTIES:
-:CUSTOM_ID: jump
-:END:
-
-=imenu= is built in; =avy= supplies the character jump.
-
-#+begin_src emacs-lisp
-  (use-package avy
-    :ensure t
-    :commands (avy-goto-char avy-goto-line)
-    :init
-    (setq avy-timeout-seconds 0.4))
-
-  (my/leader
-    "j i" '("imenu" . imenu)
-    "j j" '("goto char" . avy-goto-char))
-#+end_src
-
 
 * UI
 
@@ -1324,163 +1501,6 @@ TAB is indentation only ([[#indentation][Indentation]]), so completion comes fro
 
 
 
-* Version control
-** Magit
-#+begin_src emacs-lisp
-;; :demand t (not deferred to :commands): global-git-commit-mode only
-;; installs its find-file-hook once git-commit.el has loaded, and that
-;; only happens when magit loads. $EDITOR/$VISUAL can start a fresh
-;; daemon and open COMMIT_EDITMSG before magit-status is ever called, so
-;; magit-commit integration must load at startup, not on first :commands use.
-(use-package magit
-  :ensure t
-  :demand t
-  :commands (magit-status magit-dispatch)
-  :init
-  (setq magit-diff-refine-hunk 'all
-        magit-save-repository-buffers 'dontask
-        ;; Placement by the side-window rules (see Side windows and popups):
-        ;; Magit's default display function picks windows itself.
-        magit-display-buffer-function #'display-buffer
-        ;; Show the commit diff beside the message, not in its window.
-        magit-commit-diff-inhibit-same-window t)
-  :config
-  ;; Bedrock: start commit messages in insert state.
-  (add-hook 'git-commit-setup-hook #'evil-insert-state)
-
-  ;; with-editor's own C-c C-c / C-c C-k stay; evil-collection adds ZZ / ZQ.
-  ;; This is the local-leader equivalent, for COMMIT_EDITMSG and any other
-  ;; buffer $EDITOR hands back to an external process.  It must stay inside
-  ;; `:config': general resolves `with-editor-mode-map' when the form runs,
-  ;; and magit.el is what pulls with-editor in.
-  (my/local-leader
-    :keymaps 'with-editor-mode-map
-    ""  (cons "editor" (make-sparse-keymap))
-    "c" '("finish" . with-editor-finish)
-    "k" '("cancel" . with-editor-cancel)))
-
-(my/leader
-  "g s" '("status" . magit-status))
-
-;; We use git. Don't try all the other VC systems in existence first.
-(setq vc-handled-backends '(Git))
-
-#+end_src
-
-** Changes and file history
-:PROPERTIES:
-:CUSTOM_ID: changes-and-file-history
-:END:
-
-[[https://github.com/dgutov/diff-hl][diff-hl]] marks uncommitted lines at the window edge: in the fringe, or in the margin in a terminal frame. It is off in remote buffers, where each update would be a network request.
-
-[[https://codeberg.org/pidu/git-timemachine][git-timemachine]] shows older revisions of the current file. =C-k= is the previous revision, =C-j= the next one, and =q= quits.
-
-=SPC g l= copies a web link to the current line or selection. [[https://github.com/sshaw/git-link][git-link]] makes it for a file in a local clone, and =remoto-copy-url= for a [[#remote-repositories-remoto][remoto]] buffer, which has no clone. With a prefix argument, git-link asks for the Git remote; in normal state =C-u= scrolls, so type =M-1 SPC g l=. git-link recognises a GitLab server only by "gitlab" in its name, so the last entry treats any other =git.*= host as GitLab.
-
-=SPC g x= reverts the change at point, after a confirmation.
-
-#+begin_src emacs-lisp
-  (use-package diff-hl
-    :ensure t
-    :demand t
-    :init
-    (setq diff-hl-disable-on-remote t)
-    :config
-    (global-diff-hl-mode 1)
-    (add-hook 'magit-post-refresh-hook #'diff-hl-magit-post-refresh))
-
-  (use-package git-timemachine
-    :ensure t
-    :commands git-timemachine)
-
-  (use-package git-link
-    :ensure t
-    :commands git-link
-    :config
-    ;; Appended, so that the known git.* forges match first.
-    (add-to-list 'git-link-remote-alist '("\\`git\\." git-link-gitlab) t))
-
-  (defun my/copy-forge-link ()
-    "Copy the web URL of the current line or region."
-    (interactive)
-    (call-interactively
-     ;; The autoload handler stays registered until remoto takes over.
-     (if (memq (find-file-name-handler default-directory 'file-remote-p)
-               '(remoto-file-name-handler remoto-autoload-file-name-handler))
-         #'remoto-copy-url
-       #'git-link)))
-
-  (my/leader
-    "g n" '("next hunk" . diff-hl-next-hunk)
-    "g p" '("previous hunk" . diff-hl-previous-hunk)
-    "g v" '("show hunk" . diff-hl-show-hunk)
-    "g x" '("revert hunk" . diff-hl-revert-hunk)
-    "g t" '("time machine" . git-timemachine)
-    "g l" '("copy forge link" . my/copy-forge-link))
-#+end_src
-
-** Remote repositories (remoto)
-
-[[https://github.com/agzam/remoto.el][remoto.el]] browses a GitHub or Codeberg repository as a read-only file tree, without a clone: =find-file=, Dired, completion and project.el work on paths such as =/gh:owner/repo@tag:/src=. Use it to read the source of a dependency, or to glance at a repository, when a clone is more work than the question. It installs from GitHub, because the Elpaca MELPA menu cache on some hosts predates the MELPA recipe.
-
-The package autoloads a handler for the =/gh:= and =/cb:= prefixes, so it loads at the first remote path or command. =global-remoto-mode= then turns on and says so once in the echo area. Public repositories need no token. =M-x remoto-login= adds a token, for private repositories and a rate limit of 5,000 requests an hour instead of 60.
-
-=dep-source-browse= (in =lisp/dep-source.el= beside this file) opens the repository of the dependency at point, at the version that the project pins:
-
-| Reference at point                                    | Example                                      | Opens at          |
-|-------------------------------------------------------+----------------------------------------------+-------------------|
-| Nix flake reference                                   | =github:NixOS/nixpkgs/nixos-unstable=        | the ref           |
-| Forge URL, also a =git+= flake URL with =?ref==       | =https://github.com/agzam/remoto.el=         | the ref, if any   |
-| =flake.lock= node                                     | point in the node                            | the locked =rev=  |
-| deps.edn git coordinate                               | =:git/url=, with =:git/tag= or =:git/sha=    | the tag or SHA    |
-| deps.edn lib =io.github.OWNER/REPO=, =com.github.…=  | =io.github.clojure/tools.build=              | the tag or SHA    |
-| Maven coordinate (deps.edn =:mvn/version=, project.clj) | =metosin/malli {:mvn/version "0.16.4"}=     | the POM's =<scm>= tag |
-
-A Maven coordinate resolves through the =<scm>= element of its POM. The POM comes from =~/.m2= when the dependency is downloaded, else from Maven Central or Clojars. In a coordinate, point can be on the lib symbol or anywhere inside its map or vector. If point names no dependency, the command prompts as =remoto-browse= does.
-
-Only GitHub and Codeberg resolve: a dependency on another forge gives an error that names its URL. Text search and LSP do not work on a remote tree; remoto keeps Eglot out of its buffers.
-
-A remoto directory opens in plain Dired, not in dirvish. =file-remote-p= is true for a remoto path, so =dirvish-dired-noselect-a= sends it to =dirvish-tramp-noselect=, and =tramp-dissect-file-name= rejects it with "Not a Tramp file name". The advice below calls =dired-noselect= directly for a path that remoto handles.
-
-In Clojure and Nix buffers, =, g d= does the same as =SPC g d=.
-
-#+begin_src emacs-lisp
-  (use-package remoto
-    :ensure (:host github :repo "agzam/remoto.el")
-    :commands (remoto-browse remoto-project-find-file)
-    :config
-    (defun my/remoto-skip-dirvish-a (fn dired-fn dir-or-list &optional flags re)
-      (let ((dir (if (consp dir-or-list) (car dir-or-list) dir-or-list)))
-        (if (eq (find-file-name-handler dir 'file-remote-p)
-                'remoto-file-name-handler)
-            (funcall dired-fn dir-or-list flags)
-          (funcall fn dired-fn dir-or-list flags re))))
-    (advice-add 'dirvish-dired-noselect-a :around #'my/remoto-skip-dirvish-a))
-
-  (use-package dep-source
-    :ensure nil
-    :commands dep-source-browse)
-
-  (my/leader
-    "g r" '("browse remote repo" . remoto-browse)
-    "g d" '("browse dependency source" . dep-source-browse))
-
-  (defun my/bind-dep-source (keymap)
-    "Bind `dep-source-browse' under the local leader in KEYMAP."
-    (my/local-leader
-      :keymaps keymap
-      "g"   (cons "goto" (make-sparse-keymap))
-      "g d" '("dependency source" . dep-source-browse)))
-
-  (with-eval-after-load 'clojure-mode
-    (my/bind-dep-source 'clojure-mode-map))
-
-  (with-eval-after-load 'nix-ts-mode
-    (my/bind-dep-source 'nix-ts-mode-map))
-#+end_src
-
-
 * Tools
 ** Tree-sitter
 
@@ -1530,36 +1550,6 @@ The =treesit-auto= package did this job, but its mode hook reverts the buffer wh
   (my/treesit-enable-modes)
 #+end_src
 
-** editorconfig
-
-Built in since Emacs 30.
-
-#+begin_src emacs-lisp
-  (use-package editorconfig
-    :ensure nil
-    :config
-    (editorconfig-mode 1))
-#+end_src
-
-** direnv (envrc)
-
-[[https://github.com/purcell/envrc][envrc]] (MELPA) gives each buffer the environment of its directory's =.envrc=, so tools from a project devshell (=ceedling=, a project's own =clangd=) are on that buffer's =exec-path= and =process-environment=. =compile=, =shell-command= and Eglot started from the buffer inherit them. The environment is buffer-local, so projects with different devshells do not interfere; the global environment stays as Emacs started.
-
-=direnv= itself comes from =programs.direnv= in =home-core.nix=, with =nix-direnv= caching the =use flake= result, so a cached devshell loads quickly. A directory whose =.envrc= is not allowed yet loads nothing until =SPC p e a= (=direnv allow=).
-
-Upstream turns =envrc-global-mode= on from =after-init-hook=, as late as possible: its =after-change-major-mode-hook= function must be added after other modes' hooks, so it is first in the list and runs before them. Otherwise a mode hook such as =eglot-ensure= could start its server before the buffer has the project environment. Here that hook is too early to be useful --- =init.el= runs =elpaca-process-queues= from it, so this block has not even been evaluated yet --- so the mode goes on from =elpaca-after-init-hook=. Depth -90 puts it ahead of =my/restore-session= on the same hook ([[#restore-open-buffers][Restore open buffers]]), so restored buffers come back with their project environment.
-
-=SPC p e= is =envrc-command-map=: =a= allow, =d= deny, =r= reload, =l= show the log.
-
-#+begin_src emacs-lisp
-  (use-package envrc
-    :ensure t
-    :config
-    (add-hook 'elpaca-after-init-hook #'envrc-global-mode -90)
-    (my/leader
-      "p e" (cons "direnv" envrc-command-map)))
-#+end_src
-
 ** eglot
 
 Built in. Emacs 31 already maps =clojure-lsp=, =clangd= and =pyright-langserver= in =eglot-server-programs=; =clojure-lsp= comes from =dev/clojure/clojure.nix= and the other two from =editors/emacs/emacs.nix=, so only the hooks are needed.
@@ -1596,70 +1586,6 @@ Go-to-definition into a dependency gets a URI inside the jar from clojure-lsp, e
     :config
     (jarchive-mode))
 #+end_src
-* LLM
-** ECA
-
-[[https://github.com/editor-code-assistant/eca-emacs][eca-emacs]] (MELPA =eca=), client for the [[https://github.com/editor-code-assistant/eca][ECA]] agent server.
-
-- nixpkgs has no =eca= package, so the client downloads the server itself. =no-littering= already points =eca-server-install-path= at =var/eca/=.
-- No API keys are exported here: use =/login= in the chat.  An API key in the environment overrides a subscription login and bills the API.
-- =evil-collection= has an =eca= module (=RET= submits in normal state).  The chat also starts in insert state; =evil-insert-state-map= leaves =RET= alone.
-- =markdown-mode= comes in as a dependency and autoloads the =.md= entry. [[#tree-sitter][Tree-sitter]] remaps it to =markdown-ts-mode= once the grammars are installed.
-- Bindings sit outside =use-package= (as for Magit) because the package is autoloaded on first command.  =eca-transient-menu= has no autoload cookie, so it is left on its own =C-c .= in ECA buffers.
-
-#+begin_src emacs-lisp
-  (use-package eca
-    :ensure t
-    :config
-    ;; Chat: type straight into the prompt.
-    (evil-set-initial-state 'eca-chat-mode 'insert))
-
-  (my/leader
-    "a a" '("start / open chat" . eca)
-    "a c" '("toggle chat window" . eca-chat-toggle-window)
-    "a n" '("new chat" . eca-chat-new)
-    "a s" '("switch chat" . eca-switch-to-chat)
-    "a w" '("workspaces" . eca-workspaces)
-    "a !" '("next chat needing attention" . eca-chat-go-to-next-attention)
-    "a i" '("inline prompt" . eca-chat-inline-prompt)
-    "a r" '("rewrite region" . eca-rewrite)
-    "a f" '("add file/region as context" . eca-chat-add-context-to-user-prompt)
-    "a m" '("select model" . eca-chat-select-model)
-    "a g" '("select agent" . eca-chat-select-agent)
-    "a ," '("settings" . eca-settings)
-    "a R" '("restart server" . eca-restart)
-    "a q" '("stop server" . eca-stop))
-#+end_src
-
-** Herdr Emacs tabs
-
-The dotagents =emacs-tab= command opens a Herdr tab that runs =emacsclient -t= and evaluates one of these views: =herdr-tabs-magit= or =herdr-tabs-plan= (the selected task's change-record, else =TASKS.org=). See =~/dotfiles/agents/emacs/README.org=.  The frame evaluates =(require 'herdr-tabs)=, so only the load path is needed here.
-
-#+begin_src emacs-lisp
-  (use-package herdr-tabs
-    :ensure nil
-    :load-path "~/dotfiles/agents/emacs/herdr-tabs"
-    :commands (herdr-tabs-magit herdr-tabs-plan))
-#+end_src
-
-** pi review
-
-The pi =/review= command loads =pi-review.el= from the dotagents =emacsclient= extension into this server, so nothing here loads it. Its commands sit under =C-c r= in the reviewed buffer and the notes buffer; the bindings below add them to the local leader as =, R=, because Evil can shadow minor-mode keys in normal state. =, R= is free in every local-leader table here; =, r= and =, a= are eglot's rename and code actions. See =~/dotfiles/agents/pi/extensions/emacsclient/README.md=.
-
-#+begin_src emacs-lisp
-  (with-eval-after-load 'pi-review
-    (my/local-leader
-      :keymaps '(pi-review-mode-map pi-review-notes-mode-map)
-      "R"   (cons "review" (make-sparse-keymap))
-      "R f" '("FIX note" . pi-review-fix)
-      "R d" '("DISCUSS note" . pi-review-discuss)
-      "R F" '("file note" . pi-review-file-note)
-      "R c" '("review-wide note" . pi-review-change-note)
-      "R t" '("toggle FIX/DISCUSS" . pi-review-toggle-intent)
-      "R q" '("finish" . pi-review-finish)
-      "R k" '("cancel" . pi-review-cancel)))
-#+end_src
-
 * File format support
 ** Org
 
@@ -1907,6 +1833,34 @@ This is a structural /reading/ preview, not a fidelity one: =shr= handles headin
 #+end_src
 
 * Language support
+** Dependency source
+
+=dep-source-browse= (in =lisp/dep-source.el= beside this file) opens the repository of the dependency at point, at the version that the project pins:
+
+| Reference at point                                    | Example                                      | Opens at          |
+|-------------------------------------------------------+----------------------------------------------+-------------------|
+| Nix flake reference                                   | =github:NixOS/nixpkgs/nixos-unstable=        | the ref           |
+| Forge URL, also a =git+= flake URL with =?ref==       | =https://github.com/agzam/remoto.el=         | the ref, if any   |
+| =flake.lock= node                                     | point in the node                            | the locked =rev=  |
+| deps.edn git coordinate                               | =:git/url=, with =:git/tag= or =:git/sha=    | the tag or SHA    |
+| deps.edn lib =io.github.OWNER/REPO=, =com.github.…=  | =io.github.clojure/tools.build=              | the tag or SHA    |
+| Maven coordinate (deps.edn =:mvn/version=, project.clj) | =metosin/malli {:mvn/version "0.16.4"}=     | the POM's =<scm>= tag |
+
+A Maven coordinate resolves through the =<scm>= element of its POM. The POM comes from =~/.m2= when the dependency is downloaded, else from Maven Central or Clojars. In a coordinate, point can be on the lib symbol or anywhere inside its map or vector. If point names no dependency, the command prompts as =remoto-browse= does.
+
+Only GitHub and Codeberg resolve: a dependency on another forge gives an error that names its URL.
+
+=SPC g d= works everywhere. Clojure and Nix buffers also have it as =, g d=.
+
+#+begin_src emacs-lisp
+  (use-package dep-source
+    :ensure nil
+    :commands dep-source-browse)
+
+  (my/leader
+    "g d" '("browse dependency source" . dep-source-browse))
+#+end_src
+
 ** C and C++
 
 =, g a= toggles between a source file and its header (=Button.c= ↔ =Button.h=) with the built-in =ff-find-other-file=; =, g A= opens the other file in another window. The pairs come from =cc-other-file-alist= (=.c= ↔ =.h=, =.cpp= ↔ =.hpp=/=.h=, and so on), matched on the file extension, so the command works the same in the =cc-mode= modes and the =*-ts-mode= modes. It searches the directories in =cc-search-directories=, which starts with the file's own directory. If the other file does not exist, it offers to create it.
@@ -2004,8 +1958,6 @@ The eval, REPL and test keys match the [[#clojure][Clojure]] ones where Emacs ha
 
 ** Clojure
 
-The =g= prefix is declared in [[#remote-repositories-remoto][Remote repositories (remoto)]]. Do not declare it again in the =cider= block, and do not bind the empty key =""= there: each replaces the existing keymap and loses =, g d=.
-
 #+begin_src emacs-lisp
   (use-package clojure-mode
     :ensure t
@@ -2015,7 +1967,14 @@ The =g= prefix is declared in [[#remote-repositories-remoto][Remote repositories
     :config
     ;; `edn-mode-map' does not inherit the Clojure keys, and `, g d' matters
     ;; most in deps.edn.
-    (set-keymap-parent edn-mode-map clojure-mode-map))
+    (set-keymap-parent edn-mode-map clojure-mode-map)
+    ;; These keys do not need CIDER.
+    (my/local-leader
+      :keymaps 'clojure-mode-map
+      "g"   (cons "goto" (make-sparse-keymap))
+      "g d" '("dependency source" . dep-source-browse)
+      "g t" '("test/implementation" . clojure-sibling-toggle-test)
+      "g s" '("scene/component" . clojure-sibling-toggle-scene)))
 
   (use-package cider
     :ensure t
@@ -2041,8 +2000,6 @@ The =g= prefix is declared in [[#remote-repositories-remoto][Remote repositories
       "e p" '("pprint last sexp" . cider-pprint-eval-last-sexp)
       "e i" '("inspect last sexp" . cider-inspect-last-sexp)
       "e y" '("copy last result" . cider-kill-last-result)
-      "g t" '("test/implementation" . clojure-sibling-toggle-test)
-      "g s" '("scene/component" . clojure-sibling-toggle-scene)
       "s"   (cons "repl" (make-sparse-keymap))
       "s s" '("switch to repl" . cider-switch-to-repl-buffer)
       "s d" '("run dev form" . my/clojure-run-dev-form)
@@ -2245,26 +2202,76 @@ With point on the keyword of an action vector, eldoc shows the arguments that it
 #+begin_src emacs-lisp
   (use-package nix-ts-mode
     :ensure t
-    :mode "\\.nix\\'")
+    :mode "\\.nix\\'"
+    :config
+    (my/local-leader
+      :keymaps 'nix-ts-mode-map
+      "g"   (cons "goto" (make-sparse-keymap))
+      "g d" '("dependency source" . dep-source-browse)))
 #+end_src
 
-* Terminal and REPL states
+* LLM
+** ECA
 
-Terminal-like buffers start in Emacs state, so that the terminal sees the keys. Evil applies its own initial state after the mode hooks, and evil-collection sets one for some of these modes when their library loads. The setting is therefore made after that load, not in a hook.
+[[https://github.com/editor-code-assistant/eca-emacs][eca-emacs]] (MELPA =eca=), client for the [[https://github.com/editor-code-assistant/eca][ECA]] agent server.
 
-=emacs.nix= supplies vterm outside Elpaca, so its command needs a declaration here. eat is not installed.
+- nixpkgs has no =eca= package, so the client downloads the server itself. =no-littering= already points =eca-server-install-path= at =var/eca/=.
+- No API keys are exported here: use =/login= in the chat.  An API key in the environment overrides a subscription login and bills the API.
+- =evil-collection= has an =eca= module (=RET= submits in normal state).  The chat also starts in insert state; =evil-insert-state-map= leaves =RET= alone.
+- =markdown-mode= comes in as a dependency and autoloads the =.md= entry. [[#tree-sitter][Tree-sitter]] remaps it to =markdown-ts-mode= once the grammars are installed.
+- Bindings sit outside =use-package= (as for Magit) because the package is autoloaded on first command.  =eca-transient-menu= has no autoload cookie, so it is left on its own =C-c .= in ECA buffers.
 
 #+begin_src emacs-lisp
-  (when (locate-library "vterm")
-    (autoload 'vterm "vterm" nil t))
+  (use-package eca
+    :ensure t
+    :config
+    ;; Chat: type straight into the prompt.
+    (evil-set-initial-state 'eca-chat-mode 'insert))
 
-  (pcase-dolist (`(,library . ,mode) '((vterm . vterm-mode)
-                                       (eat . eat-mode)
-                                       (term . term-mode)
-                                       (shell . shell-mode)
-                                       (esh-mode . eshell-mode)))
-    (with-eval-after-load library
-      (evil-set-initial-state mode 'emacs)))
+  (my/leader
+    "a a" '("start / open chat" . eca)
+    "a c" '("toggle chat window" . eca-chat-toggle-window)
+    "a n" '("new chat" . eca-chat-new)
+    "a s" '("switch chat" . eca-switch-to-chat)
+    "a w" '("workspaces" . eca-workspaces)
+    "a !" '("next chat needing attention" . eca-chat-go-to-next-attention)
+    "a i" '("inline prompt" . eca-chat-inline-prompt)
+    "a r" '("rewrite region" . eca-rewrite)
+    "a f" '("add file/region as context" . eca-chat-add-context-to-user-prompt)
+    "a m" '("select model" . eca-chat-select-model)
+    "a g" '("select agent" . eca-chat-select-agent)
+    "a ," '("settings" . eca-settings)
+    "a R" '("restart server" . eca-restart)
+    "a q" '("stop server" . eca-stop))
+#+end_src
+
+** Herdr Emacs tabs
+
+The dotagents =emacs-tab= command opens a Herdr tab that runs =emacsclient -t= and evaluates one of these views: =herdr-tabs-magit= or =herdr-tabs-plan= (the selected task's change-record, else =TASKS.org=). See =~/dotfiles/agents/emacs/README.org=.  The frame evaluates =(require 'herdr-tabs)=, so only the load path is needed here.
+
+#+begin_src emacs-lisp
+  (use-package herdr-tabs
+    :ensure nil
+    :load-path "~/dotfiles/agents/emacs/herdr-tabs"
+    :commands (herdr-tabs-magit herdr-tabs-plan))
+#+end_src
+
+** pi review
+
+The pi =/review= command loads =pi-review.el= from the dotagents =emacsclient= extension into this server, so nothing here loads it. Its commands sit under =C-c r= in the reviewed buffer and the notes buffer; the bindings below add them to the local leader as =, R=, because Evil can shadow minor-mode keys in normal state. =, R= is free in every local-leader table here; =, r= and =, a= are eglot's rename and code actions. See =~/dotfiles/agents/pi/extensions/emacsclient/README.md=.
+
+#+begin_src emacs-lisp
+  (with-eval-after-load 'pi-review
+    (my/local-leader
+      :keymaps '(pi-review-mode-map pi-review-notes-mode-map)
+      "R"   (cons "review" (make-sparse-keymap))
+      "R f" '("FIX note" . pi-review-fix)
+      "R d" '("DISCUSS note" . pi-review-discuss)
+      "R F" '("file note" . pi-review-file-note)
+      "R c" '("review-wide note" . pi-review-change-note)
+      "R t" '("toggle FIX/DISCUSS" . pi-review-toggle-intent)
+      "R q" '("finish" . pi-review-finish)
+      "R k" '("cancel" . pi-review-cancel)))
 #+end_src
 
 * References
