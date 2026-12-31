@@ -1,2 +1,13 @@
 {:paths ["bb"]
- :tasks {}}
+ :tasks
+ {test-emacs
+  {:doc "Run the ERT tests of the Emacs config modules"
+   :requires ([babashka.fs :as fs])
+   :task (let [dir "editors/emacs/minimal"]
+           (apply shell "emacs" "--batch" "-Q"
+                  "-L" (str dir "/lisp")
+                  ;; Elpaca's build of the one package that a module needs.
+                  "-L" (str (fs/expand-home "~/.config/emacs/elpaca/builds/clojure-mode"))
+                  (concat (mapcat (fn [f] ["-l" (str f)])
+                                  (sort (fs/glob dir "test/*-tests.el")))
+                          ["-f" "ert-run-tests-batch-and-exit"])))}}}

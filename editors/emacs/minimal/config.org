@@ -235,7 +235,7 @@ Start the Emacs server in every interactive session, so =emacsclient= (shell =$E
 
 ** Local modules
 
-Code with its own logic is in =lisp/= beside this file, where it can be compiled and tested; the keys and the reason for each module stay here. The path comes from the real location of =config.org=, so a copy or a worktree loads its own modules.
+Code with its own logic is in =lisp/= beside this file, where it can be compiled and tested; the keys and the reason for each module stay here. The path comes from the real location of =config.org=, so a copy or a worktree loads its own modules. =bb test-emacs= runs the tests in =test/=.
 
 #+begin_src emacs-lisp
   (add-to-list 'load-path
@@ -1086,25 +1086,17 @@ Built-in =project.el=; no projectile.
 
 *** Babashka tasks
 
-=my/with-temp-buffer-env= keeps the [[#direnv-envrc][direnv]] environment, which is buffer-local, so that a =bb= or =rg= from the project's dev shell is found.
-
-=SPC p t= runs a task from the nearest =bb.edn= above the file. Each task has its own compilation buffer, so a watch task can continue while another runs.
+=SPC p t= runs a task from the nearest =bb.edn= above the file. Each task has its own compilation buffer, so a watch task can continue while another runs. The task list keeps the [[#direnv-envrc][direnv]] environment, which is buffer-local, so that a =bb= from the project's dev shell is found.
 
 #+begin_src emacs-lisp
-  (defmacro my/with-temp-buffer-env (&rest body)
-    "Like `with-temp-buffer' for BODY, but with this buffer's process environment."
-    (declare (indent 0))
-    (let ((path (make-symbol "path")) (env (make-symbol "env")))
-      `(let ((,path exec-path) (,env process-environment))
-         (with-temp-buffer
-           (setq-local exec-path ,path
-                       process-environment ,env)
-           ,@body))))
-
   (defun my/bb-tasks (root)
     "Return an alist of (TASK . DOC) for the bb.edn in ROOT."
-    (let ((default-directory root))
-      (my/with-temp-buffer-env
+    (let ((default-directory root)
+          (path exec-path)
+          (environment process-environment))
+      (with-temp-buffer
+        (setq-local exec-path path
+                    process-environment environment)
         (unless (eql 0 (process-file "bb" nil t nil "tasks"))
           (user-error "bb tasks failed: %s" (string-trim (buffer-string))))
         (goto-char (point-min))
@@ -2273,71 +2265,12 @@ The rules match the path relative to the project root. The built-in =find-siblin
 
 *** Nexus signatures
 
-With point on the keyword of an action vector, such as =[:actions/delay 10]=, eldoc shows the arguments that its [[https://github.com/cjohansen/nexus][Nexus]] registration takes: =[:actions/delay ms actions]=. The arguments that Nexus supplies are hidden: two for an effect, one for an action or a placeholder. A handler that is not an inline =fn= shows by name.
-
-The lookup is a =rg= search of the project for the keyword as written. Thus =::save= matches any file that registers the same text, and an aliased keyword is not resolved.
+With point on the keyword of an action vector, eldoc shows the arguments that its [[https://github.com/cjohansen/nexus][Nexus]] registration takes, for example =[:actions/delay ms actions]=. =lisp/nexus-eldoc.el= finds the registration with =rg=, and its commentary gives the limits.
 
 #+begin_src emacs-lisp
-  (defun my/nexus--registration (keyword root)
-    "Return (KIND . HANDLER) for the Nexus registration of KEYWORD below ROOT.
-  HANDLER is the argument vector of an inline fn, else the handler's source text."
-    (my/with-temp-buffer-env
-      (when (eql 0 (process-file
-                    "rg" nil '(t nil) nil "--multiline" "--no-heading" "--with-filename"
-                    "--line-number" "--max-count=1" "--glob=*.clj*" "-e"
-                    (format "register-(effect|action|placeholder)!\\s+%s[\\s)]"
-                            (regexp-quote keyword))
-                    (expand-file-name root)))
-        (goto-char (point-min))
-        (when (looking-at "\\(.+?\\):\\([0-9]+\\):.*register-\\([a-z]+\\)!")
-          (let ((file (match-string 1))
-                (line (string-to-number (match-string 2)))
-                (kind (match-string 3)))
-            (erase-buffer)
-            (insert-file-contents file)
-            (set-syntax-table clojure-mode-syntax-table)
-            (setq-local parse-sexp-ignore-comments t)
-            (forward-line (1- line))
-            (search-forward keyword)
-            (forward-comment (point-max))
-            (while (eq (char-after) ?^)     ; metadata such as ^:nexus/batch
-              (forward-char)
-              (forward-sexp)
-              (forward-comment (point-max)))
-            (when (looking-at "(fn\\_>")
-              (search-forward "["))
-            (when (eq (char-before) ?\[) (backward-char))
-            (cons kind (buffer-substring-no-properties
-                        (point) (progn (forward-sexp) (point)))))))))
-
-  (defun my/nexus--signature (keyword kind handler)
-    "Format KEYWORD and HANDLER as an action vector, without implicit arguments."
-    (if (not (string-prefix-p "[" handler))
-        (format "%s -> %s" keyword handler)
-      (let ((args (with-temp-buffer
-                    (insert (substring handler 1 -1))
-                    (set-syntax-table clojure-mode-syntax-table)
-                    (goto-char (point-min))
-                    (ignore-errors (forward-sexp (if (equal kind "effect") 2 1)))
-                    (string-trim (buffer-substring (point) (point-max))))))
-        (format "[%s]" (string-trim (concat keyword " " args))))))
-
-  (defun my/nexus-eldoc (callback &rest _)
-    "Report the arguments of the Nexus action at point to CALLBACK."
-    (when-let* ((keyword (thing-at-point 'symbol t))
-                ((string-match-p "\\`::?[^:]+\\'" keyword))
-                ((nth 1 (syntax-ppss)))
-                ((eq (char-after (nth 1 (syntax-ppss))) ?\[))
-                (project (project-current))
-                (found (my/nexus--registration keyword (project-root project))))
-      (funcall callback (my/nexus--signature keyword (car found) (cdr found))
-               :thing keyword :face 'font-lock-keyword-face)
-      t))
-
-  (defun my/nexus-eldoc-setup ()
-    "Add Nexus signatures to eldoc in this buffer."
-    (add-hook 'eldoc-documentation-functions #'my/nexus-eldoc nil t))
-  (add-hook 'clojure-mode-hook #'my/nexus-eldoc-setup)
+  (use-package nexus-eldoc
+    :ensure nil
+    :hook (clojure-mode . nexus-eldoc-setup))
 #+end_src
 
 *** Dev-namespace forms
