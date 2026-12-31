@@ -82,6 +82,7 @@ A literate, Evil-based Emacs configuration, small enough to read end to end.
     - [[#snippets-in-registers][Snippets in registers]]
     - [[#evaluation-in-normal-state][Evaluation in normal state]]
     - [[#source-test-and-scene][Source, test and scene]]
+    - [[#moving-pairs][Moving pairs]]
     - [[#nexus-signatures][Nexus signatures]]
     - [[#dev-namespace-forms][Dev-namespace forms]]
     - [[#libraries-and-hiccup][Libraries and Hiccup]]
@@ -2117,6 +2118,22 @@ In Evil normal state, point is on the closing parenthesis, not after it. evil-co
   (use-package clojure-sibling
     :ensure nil
     :commands (clojure-sibling-toggle-test clojure-sibling-toggle-scene))
+#+end_src
+
+*** Moving pairs
+
+In a map or a binding vector, =M-j= and =M-k= move the whole key-value pair at point past its neighbour, with its comments. Elsewhere they drag one form, as in the other Lisp modes. =M-t= still swaps a single key with its value. =lisp/clojure-pairs.el= holds the commands.
+
+#+begin_src emacs-lisp
+  (use-package clojure-pairs
+    :ensure nil
+    :commands (clojure-pairs-drag-forward clojure-pairs-drag-backward))
+
+  (with-eval-after-load 'clojure-mode
+    (keymap-set clojure-mode-map "<remap> <lispyville-drag-forward>"
+                #'clojure-pairs-drag-forward)
+    (keymap-set clojure-mode-map "<remap> <lispyville-drag-backward>"
+                #'clojure-pairs-drag-backward))
 #+end_src
 
 *** Nexus signatures
