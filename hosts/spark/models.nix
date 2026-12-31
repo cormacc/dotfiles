@@ -9,12 +9,12 @@
 # - ds41f: DeepSeek V4.1 Flash, vLLM, from the spark-ds41f checkout in
 #   ds41fDir, which builds its own image and starts its own memory guard.
 # - hyperflare: Qwen4 35B-A3B on Hyperflare, for contexts over qwen4's
-#   262,144 tokens. It decodes about two thirds as fast as qwen4; see
+#   262,144 tokens. It decodes about half as fast as qwen4; see
 #   design/log/2026-12-18-hyperflare-vs-hibana-qwen4-spark.org.
 # - glimmer: Muse Glimmer 1.5 30B (Meta, dense, NVFP4) on TensorFold with its
 #   DFlash-2 drafter, from MiaAI-Lab/Muse-Glimmer-1.5-DGX-Spark plus our
 #   tool-name patch. Did better than qwen4 on our agent coding tasks, but
-#   decodes 1.3 to 4.5 times slower. It reads prompts 2 times faster than the
+#   decodes 2 to 4.5 times slower. It reads prompts 2 times faster than the
 #   vLLM recipe; see
 #   design/log/2026-12-20-evaluate-muse-glimmer-1-5-30b-on-the-dgx.org.
 #
@@ -98,7 +98,7 @@ in
 {
   services.qwen4 = {
     enable = true;
-    # Hibana decodes 1.6-1.8 times faster than "standard" (vLLM) with a
+    # Hibana decodes 1.5-1.8 times faster than "standard" (vLLM) with a
     # small quality cost; see the spark-recipes README.
     mode = "fast";
     inherit port;
