@@ -116,8 +116,6 @@ Deleted files go to the trash: the macOS build has a native function for it, and
       ;; Buffer display and editing
       require-final-newline t
       sentence-end-double-space nil
-      ;; TAB always re-indents; see Keybindings > Indentation.
-      tab-always-indent t
       delete-by-moving-to-trash t
       ;; Do not copy a remote file to the local trash to delete it.
       remote-file-name-inhibit-delete-by-moving-to-trash t
@@ -153,7 +151,6 @@ Deleted files go to the trash: the macOS build has a native function for it, and
 (minibuffer-depth-indicate-mode 1)
 
 (global-display-line-numbers-mode 1)
-(add-hook 'text-mode-hook (lambda () (setq truncate-lines nil)))
 (defun my/delete-trailing-whitespace ()
   "Delete trailing whitespace, except where it has a meaning.
 Two trailing spaces are a line break in Markdown.  In a patch, a space
@@ -272,8 +269,7 @@ statement about the previous session.")
     :demand t
     :init
     (setq desktop-save t
-          desktop-load-locked-desktop 'check-pid
-          desktop-restore-frames t)
+          desktop-load-locked-desktop 'check-pid)
     :config
     (setq my/desktop-available-p (file-exists-p (desktop-full-file-name))))
 
@@ -322,8 +318,7 @@ general.el, which-key and evil.
     :ensure t
     :demand t
     :init
-    (setq evil-want-integration t
-          evil-want-keybinding nil
+    (setq evil-want-keybinding nil
           evil-want-C-u-scroll t
           evil-want-Y-yank-to-eol t
           evil-undo-system 'undo-redo
@@ -621,7 +616,7 @@ Evil *operators* are the part that does not carry over, because =mc/cursor-speci
 :CUSTOM_ID: indentation
 :END:
 
-=indent-for-tab-command= is the single context-aware entry point: it delegates to the buffer-local =indent-line-function=, and to =indent-region= when a region is active. =tab-always-indent= is =t= ([[#defaults][Defaults]]) rather than the more usual ='complete=, so TAB re-indents the line wherever point sits, instead of completing once the line is already indented. [[#corfu][corfu]] pops up by itself after two characters, and the global =M-TAB= (=completion-at-point=) covers an explicit request.
+=indent-for-tab-command= is the single context-aware entry point: it delegates to the buffer-local =indent-line-function=, and to =indent-region= when a region is active. =tab-always-indent= keeps its default, =t=, rather than the common ='complete=, so TAB re-indents the line wherever point sits, instead of completing once the line is already indented. [[#corfu][corfu]] pops up by itself after two characters, and the global =M-TAB= (=completion-at-point=) covers an explicit request.
 
 Where the level comes from, per buffer:
 
@@ -683,8 +678,7 @@ Ten near-identical which-key rows are noise, so the =window 1= row is relabelled
     :ensure t
     :demand t
     :init
-    (setq winum-scope 'frame-local
-          winum-format " %s ")
+    (setq winum-scope 'frame-local)
     :config
     (set-face-attribute 'winum-face nil :weight 'bold)
     (winum-mode 1))
@@ -856,7 +850,7 @@ The ECA chat places itself on the right in slot 0 with its own action, and no ru
 
 Adapted from the Spacemacs =SPC F= group, (=layers/+spacemacs/spacemacs-defaults/keybindings.el:396-406=). Everything here is built in, so no package is needed.
 
-A frame layout survives a restart without any setting of its own --- =desktop-restore-frames= is t in [[#restore-open-buffers][Restore open buffers]].
+A frame layout survives a restart without any setting of its own --- see [[#restore-open-buffers][Restore open buffers]].
 
 #+begin_src emacs-lisp
   (my/leader
@@ -1075,8 +1069,7 @@ Built-in =project.el=; no projectile.
     :ensure t
     :commands (avy-goto-char avy-goto-line)
     :init
-    (setq avy-all-windows t
-          avy-timeout-seconds 0.4))
+    (setq avy-timeout-seconds 0.4))
 
   (my/leader
     "j i" '("imenu" . imenu)
@@ -1122,15 +1115,10 @@ Some good font choices for programming...
     ;; "Fira Code Nerd Font", but macOS then falls back to Helvetica.
     (set-face-attribute 'default nil :family "FiraCode Nerd Font" :height 100))
 
-  (defun my/toggle-theme ()
-    "Toggle between the light and dark `ef-themes' pair."
-    (interactive)
-    (ef-themes-toggle))
-
   (my/leader
     "t n" '("line numbers" . display-line-numbers-mode)
     "t t" '("truncate lines" . toggle-truncate-lines)
-    "t T" '("theme light/dark" . my/toggle-theme))
+    "t T" '("theme light/dark" . ef-themes-toggle))
 #+end_src
 
 ** Landing page
@@ -1220,7 +1208,6 @@ TAB is indentation only ([[#indentation][Indentation]]), so completion comes fro
           corfu-auto-prefix 2
           corfu-auto-delay 0.15
           corfu-cycle t
-          corfu-quit-no-match 'separator
           corfu-preselect 'prompt)
     :config
     (global-corfu-mode 1)
@@ -1321,14 +1308,7 @@ TAB is indentation only ([[#indentation][Indentation]]), so completion comes fro
 
 =SPC g l= copies a web link to the current line or selection. [[https://github.com/sshaw/git-link][git-link]] makes it for a file in a local clone, and =remoto-copy-url= for a [[#remote-repositories-remoto][remoto]] buffer, which has no clone. With a prefix argument, git-link asks for the Git remote; in normal state =C-u= scrolls, so type =M-1 SPC g l=. git-link recognises a GitLab server only by "gitlab" in its name, so the last entry treats any other =git.*= host as GitLab.
 
-| Key       | Command                                    |
-|-----------+--------------------------------------------|
-| =SPC g n= | =diff-hl-next-hunk=                        |
-| =SPC g p= | =diff-hl-previous-hunk=                    |
-| =SPC g v= | =diff-hl-show-hunk=                        |
-| =SPC g x= | =diff-hl-revert-hunk=, after a confirmation |
-| =SPC g t= | =git-timemachine=                          |
-| =SPC g l= | =my/copy-forge-link=                       |
+=SPC g x= reverts the change at point, after a confirmation.
 
 #+begin_src emacs-lisp
   (use-package diff-hl
@@ -1382,7 +1362,7 @@ The package autoloads a handler for the =/gh:= and =/cb:= prefixes, so it loads 
 |-------------------------------------------------------+----------------------------------------------+-------------------|
 | Nix flake reference                                   | =github:NixOS/nixpkgs/nixos-unstable=        | the ref           |
 | Forge URL, also a =git+= flake URL with =?ref==       | =https://github.com/agzam/remoto.el=         | the ref, if any   |
-| =flake.lock= node of type =github=                    | point in the node                            | the locked =rev=  |
+| =flake.lock= node                                     | point in the node                            | the locked =rev=  |
 | deps.edn git coordinate                               | =:git/url=, with =:git/tag= or =:git/sha=    | the tag or SHA    |
 | deps.edn lib =io.github.OWNER/REPO=, =com.github.…=  | =io.github.clojure/tools.build=              | the tag or SHA    |
 | Maven coordinate (deps.edn =:mvn/version=, project.clj) | =metosin/malli {:mvn/version "0.16.4"}=     | the POM's =<scm>= tag |
@@ -1393,11 +1373,7 @@ Only GitHub and Codeberg resolve: a dependency on another forge gives an error t
 
 A remoto directory opens in plain Dired, not in dirvish. =file-remote-p= is true for a remoto path, so =dirvish-dired-noselect-a= sends it to =dirvish-tramp-noselect=, and =tramp-dissect-file-name= rejects it with "Not a Tramp file name". The advice below calls =dired-noselect= directly for a path that remoto handles.
 
-| Key       | Command             |
-|-----------+---------------------|
-| =SPC g r= | =remoto-browse=     |
-| =SPC g d= | =dep-source-browse= |
-| =, g d=   | =dep-source-browse=, in Clojure and Nix buffers |
+In Clojure and Nix buffers, =, g d= does the same as =SPC g d=.
 
 #+begin_src emacs-lisp
   (use-package remoto
@@ -1522,9 +1498,8 @@ Built in. Emacs 31 already maps =clojure-lsp=, =clangd= and =pyright-langserver=
 #+begin_src emacs-lisp
   (use-package eglot
     :ensure nil
-    :hook ((clojure-mode clojurescript-mode clojurec-mode clojure-ts-mode
-            c-mode c-ts-mode c++-mode c++-ts-mode
-            python-mode python-ts-mode)
+    ;; Derived modes run these hooks too, so ClojureScript needs no entry.
+    :hook ((clojure-mode c-mode c++-mode c-ts-base-mode python-base-mode)
            . eglot-ensure)
     :init
     (setq eglot-autoshutdown t
@@ -1627,7 +1602,6 @@ Built-in org (9.8.x), never installed via Elpaca, so the tangle in =init.el= can
   :init
   (setq org-startup-indented t
         org-hide-emphasis-markers t
-        org-src-fontify-natively t
         org-edit-src-content-indentation 0
         org-return-follows-link t)
   :config
@@ -1726,8 +1700,7 @@ HTML export evaluates these blocks, so =org-confirm-babel-evaluate= skips the pr
   (setq ob-mermaid-cli-path (executable-find "mmdc")))
 
 (with-eval-after-load 'org
-  (setq org-plantuml-exec-mode 'plantuml
-        org-plantuml-executable-path "plantuml")
+  (setq org-plantuml-exec-mode 'plantuml)
   (org-babel-do-load-languages
    'org-babel-load-languages
    (append org-babel-load-languages '((plantuml . t))))
@@ -1932,18 +1905,13 @@ With point on an =#include= line, =ff-find-other-file= opens the included header
 The bindings go on both base maps: =c-mode-base-map= covers =c-mode= and =c++-mode=, and =c-ts-base-mode-map= covers =c-ts-mode= and =c++-ts-mode=.
 
 #+begin_src emacs-lisp
-  (defun my/find-other-file-other-window ()
-    "Open the matching source or header file in another window."
-    (interactive)
-    (ff-find-other-file t))
-
   (defun my/bind-c-other-file (keymap)
     "Bind the source/header toggle under the local leader in KEYMAP."
     (my/local-leader
       :keymaps keymap
       "g"   (cons "goto" (make-sparse-keymap))
       "g a" '("alternate file" . ff-find-other-file)
-      "g A" '("alternate file other window" . my/find-other-file-other-window)))
+      "g A" '("alternate file other window" . ff-find-other-file-other-window)))
 
   (use-package cc-mode
     :ensure nil
@@ -2029,10 +1997,7 @@ The =g= prefix is declared in [[#remote-repositories-remoto][Remote repositories
 #+begin_src emacs-lisp
   (use-package clojure-mode
     :ensure t
-    :mode (("\\.clj\\'" . clojure-mode)
-           ("\\.cljs\\'" . clojurescript-mode)
-           ("\\.cljc\\'" . clojurec-mode)
-           ("\\.bb\\'" . clojure-mode))
+    :mode "\\.bb\\'" ; the package registers the other extensions
     :init
     (setq clojure-toplevel-inside-comment-form t)
     :config
@@ -2114,8 +2079,7 @@ The =g= prefix is declared in [[#remote-repositories-remoto][Remote repositories
 
   (use-package lispyville
     :ensure t
-    :hook ((emacs-lisp-mode clojure-mode clojurescript-mode clojurec-mode
-            lisp-mode scheme-mode) . lispyville-mode)
+    :hook ((emacs-lisp-mode clojure-mode lisp-mode scheme-mode) . lispyville-mode)
     :config
     (lispyville-set-key-theme
      '(operators c-w prettify text-objects atom-motions
