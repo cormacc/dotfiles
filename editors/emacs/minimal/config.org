@@ -1807,7 +1807,7 @@ Emacs 31.1 ships =markdown-ts-mode= as experimental and opt-in: no autoload cook
     "e e" '("convert" . markdown-ts-convert)
     "e f" '("convert file" . markdown-ts-convert-file)
     "e o" '("convert & open externally" . my/markdown-ts-convert-open-external)
-    "e p" '("live preview (eww)" . my/markdown-eww-preview-mode)
+    "e p" '("live preview (eww)" . markdown-eww-preview-mode)
     ;; heading
     "h"   (cons "heading" (make-sparse-keymap))
     "h k" '("promote" . markdown-ts-promote)
@@ -1894,74 +1894,16 @@ as-org detects =markdown-ts-mode= as Markdown, but opens a Markdown mirror in =m
 #+end_src
 
 *** Live preview in EWW
-EWW renders no JavaScript, so a browser-side live preview (as =org-markdown-preview= does over WebSockets) is impossible here. Instead Emacs /pushes/ the refresh: on =after-save-hook=, convert the buffer to HTML with Pandoc --- reusing =markdown-ts-convert= from [[#markdown][markdown-ts-mode-x]], so no new packages --- and (re)render that file in EWW. =C-, e p= toggles it.
+EWW renders no JavaScript, so a browser-side live preview (as =org-markdown-preview= does over WebSockets) is impossible here. Instead Emacs /pushes/ the refresh: on =after-save-hook=, convert the buffer to HTML with Pandoc --- reusing =markdown-ts-convert= from =markdown-ts-mode-x=, so no new packages --- and (re)render that file in EWW. =C-, e p= toggles it.
 
 This is a structural /reading/ preview, not a fidelity one: =shr= handles headings, lists, tables, emphasis, links and images, but applies almost no CSS and shows fenced code blocks as plain =<pre>= with no syntax highlighting. There is no scroll-sync; the preview only restores its own scroll position across refreshes.
 
-- The HTML is a =make-temp-file= written /beside the source/ (a dotted =.mdprev-*.html=) so relative image links resolve; it is deleted when the mode is turned off or the buffer is killed.
-- =markdown-ts-convert= reads the live buffer (=nil= input file), so unsaved edits preview too; the refresh fires on save to keep Pandoc spawns cheap. Swap =after-save-hook= for an idle timer if you want keystroke-level updates.
-- EWW renders asynchronously via =url-retrieve=, so the saved scroll position is restored from a one-shot buffer-local =eww-after-render-hook=. Assumes the default =eww-auto-rename-buffer= (=nil=), i.e. a single =*eww*= buffer.
+=lisp/markdown-eww-preview.el= holds the mode, and its commentary covers the temporary file and the scroll position.
 
 #+begin_src emacs-lisp
-  (defvar-local my/markdown-eww-preview-file nil
-    "Temp HTML file backing the EWW preview of this buffer.")
-
-  (defun my/markdown-eww-preview--file ()
-    "Return this buffer's preview HTML file, creating it beside the source."
-    (or (and my/markdown-eww-preview-file
-             (file-exists-p my/markdown-eww-preview-file)
-             my/markdown-eww-preview-file)
-        (setq my/markdown-eww-preview-file
-              (make-temp-file (expand-file-name ".mdprev-" default-directory)
-                              nil ".html"))))
-
-  (defun my/markdown-eww-preview--cleanup ()
-    "Delete this buffer's preview HTML file."
-    (when (and my/markdown-eww-preview-file
-               (file-exists-p my/markdown-eww-preview-file))
-      (delete-file my/markdown-eww-preview-file))
-    (setq my/markdown-eww-preview-file nil))
-
-  (defun my/markdown-eww-preview-refresh ()
-    "Convert the current buffer to HTML and (re)render it in EWW.
-  Focus stays in the source window; the preview's scroll position is
-  restored after EWW's asynchronous render."
-    (when (derived-mode-p 'markdown-ts-mode)
-      (let* ((html (my/markdown-eww-preview--file))
-             (ewin (get-buffer-window "*eww*" 'visible))
-             (start (and ewin (window-start ewin)))
-             (pt    (and ewin (window-point ewin))))
-        ;; nil input-file => current buffer contents (unsaved edits included).
-        (markdown-ts-convert nil html '(html . pandoc) nil t t)
-        (save-selected-window
-          (select-window
-           (or ewin
-               (display-buffer (get-buffer-create "*eww*")
-                               '(display-buffer-pop-up-window
-                                 (inhibit-same-window . t)))))
-          (when start
-            (with-current-buffer (get-buffer "*eww*")
-              (letrec ((restore
-                        (lambda ()
-                          (remove-hook 'eww-after-render-hook restore t)
-                          (when-let ((w (get-buffer-window (current-buffer) 'visible)))
-                            (set-window-start w start)
-                            (set-window-point w pt)))))
-                (add-hook 'eww-after-render-hook restore nil t))))
-          (let ((inhibit-message t))
-            (eww-open-file html))))))
-
-  (define-minor-mode my/markdown-eww-preview-mode
-    "Live-preview the Markdown buffer in EWW, refreshing on save."
-    :lighter " md-eww"
-    (if my/markdown-eww-preview-mode
-        (progn
-          (add-hook 'after-save-hook #'my/markdown-eww-preview-refresh nil t)
-          (add-hook 'kill-buffer-hook #'my/markdown-eww-preview--cleanup nil t)
-          (my/markdown-eww-preview-refresh))
-      (remove-hook 'after-save-hook #'my/markdown-eww-preview-refresh t)
-      (remove-hook 'kill-buffer-hook #'my/markdown-eww-preview--cleanup t)
-      (my/markdown-eww-preview--cleanup)))
+  (use-package markdown-eww-preview
+    :ensure nil
+    :commands markdown-eww-preview-mode)
 #+end_src
 
 * Language support
